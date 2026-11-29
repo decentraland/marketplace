@@ -8,6 +8,8 @@ import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { ContractName, getContractName, getContract as getDCLContract } from 'decentraland-transactions'
 import { isStolenNFT } from '../../../../lib/stolenNfts'
 import { EstateSnapshotStatus, isEstateSnapshotBlocking, useEstateSnapshot } from '../../../../modules/nft/hooks'
+import { ListingAuthorizationStatus } from '../../../../modules/order/authorization'
+import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { getBuyItemStatus, getError } from '../../../../modules/order/selectors'
 import { useCheckoutPriceInMana } from '../../../../modules/trade/hooks'
 import { getTransakPurchase, isTransakSupported } from '../../../../modules/transak/utils'
@@ -52,6 +54,10 @@ const BuyNftWithCryptoModalHOC = (props: Props) => {
   const estateComposition = useEstateSnapshot(nft)
   const [hasEstateChanged, setHasEstateChanged] = useState(false)
   const isEstateBlocked = isEstateSnapshotBlocking(estateComposition) || hasEstateChanged
+
+  // Every entry point into this checkout passes through here, including the ones that open it straight from
+  // a page, so the seller's revoked permission is caught before anything is signed or put up for approval.
+  const listingAuthorization = useListingAuthorization(order)
 
   const onBuyNatively = useCallback(() => {
     const contractNames = getContractNames()
@@ -169,10 +175,29 @@ const BuyNftWithCryptoModalHOC = (props: Props) => {
     )
   }
 
+  if (listingAuthorization === ListingAuthorizationStatus.REVOKED) {
+    return (
+      <CheckoutPriceUnavailableModal
+        name={name}
+        isLoading={false}
+        title={t('listing_authorization.modal_title')}
+        description={t('listing_authorization.visitor')}
+        onClose={onClose}
+      />
+    )
+  }
+
   // Without a resolved amount there is nothing to confirm. `resolving` is the trade read (a cache hit for
   // anyone who came through the asset page); `unavailable` is an unreadable trade or an unreachable oracle.
-  if (price === null || priceInMana === null) {
-    return <CheckoutPriceUnavailableModal name={name} isLoading={checkoutPrice.status === 'resolving'} onClose={onClose} />
+  // The permission read is also a cache hit from the asset page, and holds the checkout only while it runs.
+  if (price === null || priceInMana === null || listingAuthorization === ListingAuthorizationStatus.CHECKING) {
+    return (
+      <CheckoutPriceUnavailableModal
+        name={name}
+        isLoading={checkoutPrice.status === 'resolving' || listingAuthorization === ListingAuthorizationStatus.CHECKING}
+        onClose={onClose}
+      />
+    )
   }
 
   // Nothing is put up for approval until the LANDs the Estate contains are known to be the ones the asset

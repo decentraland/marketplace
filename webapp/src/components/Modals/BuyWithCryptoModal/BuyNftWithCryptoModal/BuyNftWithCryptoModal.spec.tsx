@@ -6,11 +6,14 @@ import { ChainId, NFTCategory, Network, Order } from '@dcl/schemas'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { STOLEN_NFT_KEYS } from '../../../../lib/stolenNfts'
 import { EstateSnapshotState, EstateSnapshotStatus, useEstateSnapshot } from '../../../../modules/nft/hooks'
+import { ListingAuthorizationStatus } from '../../../../modules/order/authorization'
+import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { CheckoutPrice, useCheckoutPriceInMana } from '../../../../modules/trade/hooks'
 import { BuyNftWithCryptoModal } from './BuyNftWithCryptoModal'
 import { Props } from './BuyNftWithCryptoModal.types'
 
 jest.mock('../../../../modules/trade/hooks')
+jest.mock('../../../../modules/order/hooks')
 
 // The estate snapshot is the thing under test; keep the rest of the module real so the
 // component's own gating (`isEstateSnapshotBlocking`) runs.
@@ -45,10 +48,16 @@ jest.mock('../BuyWithCryptoModal.container', () => ({
 
 const mockedUseCheckoutPriceInMana = useCheckoutPriceInMana as jest.MockedFunction<typeof useCheckoutPriceInMana>
 const mockedUseEstateSnapshot = useEstateSnapshot as jest.MockedFunction<typeof useEstateSnapshot>
+const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
 
 const FROZEN_FINGERPRINT = '0xa7fe55af6f4ca09a346312be9b76dba38436d52611e279e09440d564a457115e'
 
-function renderModal(estate: Partial<EstateSnapshotState>, overrides: Partial<Props> = {}) {
+function renderModal(
+  estate: Partial<EstateSnapshotState>,
+  overrides: Partial<Props> = {},
+  listingAuthorization = ListingAuthorizationStatus.AUTHORIZED
+) {
+  mockedUseListingAuthorization.mockReturnValue(listingAuthorization)
   mockedUseCheckoutPriceInMana.mockReturnValue({
     status: 'ready',
     manaWei: '1000000000000000000000',
@@ -195,5 +204,49 @@ describe('when the NFT was reported as stolen', () => {
     expect(screen.queryByTestId('confirmation')).not.toBeInTheDocument()
     expect(screen.getByText(t('stolen_nft_warning.label'))).toBeInTheDocument()
     expect(onAuthorizedAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('when the seller removed the marketplace permission to transfer the asset', () => {
+  let onAuthorizedAction: jest.Mock
+
+  beforeEach(() => {
+    ;({ onAuthorizedAction } = renderModal({ status: EstateSnapshotStatus.READY }, {}, ListingAuthorizationStatus.REVOKED))
+  })
+
+  it('should block the checkout instead of showing the confirmation', () => {
+    expect(screen.queryByTestId('confirmation')).not.toBeInTheDocument()
+  })
+
+  it('should tell the buyer why the listing cannot be bought', () => {
+    expect(screen.getByText(t('listing_authorization.visitor'))).toBeInTheDocument()
+  })
+
+  it('should not put anything up for approval', () => {
+    expect(onAuthorizedAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('when the seller permission is still being read', () => {
+  beforeEach(() => {
+    renderModal({ status: EstateSnapshotStatus.READY }, {}, ListingAuthorizationStatus.CHECKING)
+  })
+
+  it('should hold the checkout behind a loader', () => {
+    expect(screen.getByTestId('checkout-price-loader')).toBeInTheDocument()
+  })
+
+  it('should not show the confirmation yet', () => {
+    expect(screen.queryByTestId('confirmation')).not.toBeInTheDocument()
+  })
+})
+
+describe('when the seller permission could not be read', () => {
+  beforeEach(() => {
+    renderModal({ status: EstateSnapshotStatus.READY }, {}, ListingAuthorizationStatus.UNKNOWN)
+  })
+
+  it('should let the buyer continue to the confirmation', () => {
+    expect(screen.getByTestId('confirmation')).toBeInTheDocument()
   })
 })

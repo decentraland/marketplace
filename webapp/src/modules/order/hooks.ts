@@ -1,5 +1,14 @@
+import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { Order } from '@dcl/schemas'
 import { useGetCurrentNFT } from '../nft/hooks'
+import {
+  ListingAuthorizationStatus,
+  canCheckListingAuthorization,
+  fetchListingAuthorization,
+  getListingAuthorizationKey,
+  peekListingAuthorization
+} from './authorization'
 import { getData } from './selectors'
 import { getActiveOrder } from './utils'
 
@@ -7,4 +16,63 @@ export const useGetCurrentOrder = () => {
   const nft = useGetCurrentNFT()
   const orders = useSelector(getData)
   return getActiveOrder(nft, orders)
+}
+
+const getInitialListingAuthorization = (order: Order | null | undefined): ListingAuthorizationStatus => {
+  if (!order || !canCheckListingAuthorization(order)) {
+    return ListingAuthorizationStatus.UNKNOWN
+  }
+  return peekListingAuthorization(order) ?? ListingAuthorizationStatus.CHECKING
+}
+
+/**
+ * Whether the seller still lets the order's marketplace transfer the asset; see `fetchListingAuthorization`.
+ * It reads again when the window regains focus, so a seller who restores the permission in their wallet sees
+ * the listing come back without reloading.
+ */
+export const useListingAuthorization = (order: Order | null | undefined): ListingAuthorizationStatus => {
+  const key = order && canCheckListingAuthorization(order) ? getListingAuthorizationKey(order) : null
+  const [state, setState] = useState(() => ({ key, status: getInitialListingAuthorization(order) }))
+  const [refreshes, setRefreshes] = useState(0)
+
+  useEffect(() => {
+    if (!key) {
+      return
+    }
+    const onFocus = () => setRefreshes(count => count + 1)
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [key])
+
+  useEffect(() => {
+    if (!order || !key) {
+      setState({ key, status: ListingAuthorizationStatus.UNKNOWN })
+      return
+    }
+    const cached = peekListingAuthorization(order)
+    if (cached) {
+      setState({ key, status: cached })
+      return
+    }
+    // A re-read of the same listing keeps showing the last answer instead of flashing back to CHECKING.
+    setState(previous =>
+      previous.key === key && previous.status !== ListingAuthorizationStatus.UNKNOWN
+        ? previous
+        : { key, status: ListingAuthorizationStatus.CHECKING }
+    )
+    let isCancelled = false
+    void fetchListingAuthorization(order).then(status => {
+      if (!isCancelled) {
+        setState({ key, status })
+      }
+    })
+    return () => {
+      isCancelled = true
+    }
+    // `key` already captures every field of the order the read depends on; the object itself is rebuilt on each fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, refreshes])
+
+  // Until the effect catches up with a different order, answer for that order rather than the previous one.
+  return state.key === key ? state.status : getInitialListingAuthorization(order)
 }

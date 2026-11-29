@@ -9,11 +9,14 @@ import { config } from '../../../../config'
 import { Asset } from '../../../../modules/asset/types'
 import { isNFT } from '../../../../modules/asset/utils'
 import { useIsIAP } from '../../../../modules/iap/useIAP'
+import { ListingAuthorizationStatus } from '../../../../modules/order/authorization'
+import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { getBasename } from '../../../../modules/routing/basename'
 import { locations } from '../../../../modules/routing/locations'
 import { getTransakPurchase, isTransakSupported } from '../../../../modules/transak/utils'
 import * as events from '../../../../utils/events'
 import { AssetProvider } from '../../../AssetProvider'
+import ListingAuthorizationGate from '../../../ListingAuthorizationGate'
 import { BuyWithCardButton } from './BuyWithCardButton'
 import { BuyWithCryptoButton } from './BuyWithCryptoButton'
 import { Props } from './BuyNFTButtons.types'
@@ -33,14 +36,18 @@ const AutoOpenCheckout = ({
   onOpen: (asset: Asset, order: Order | null) => void
 }) => {
   const hasOpened = useRef(false)
+  // Waits for the seller's permission to be read, so a listing that turns out unbuyable never opens the checkout.
+  const listingAuthorization = useListingAuthorization(order)
+  const canOpen =
+    listingAuthorization !== ListingAuthorizationStatus.CHECKING && listingAuthorization !== ListingAuthorizationStatus.REVOKED
 
   useEffect(() => {
-    if (hasOpened.current) {
+    if (hasOpened.current || !canOpen) {
       return
     }
     hasOpened.current = true
     onOpen(asset, order)
-  }, [asset, order, onOpen])
+  }, [asset, order, onOpen, canOpen])
 
   return null
 }
@@ -102,12 +109,13 @@ const BuyNFTButtons = ({
         {(asset, order) => {
           if (!asset) return <Loader active size="medium" className={styles.loading_asset} />
           // Every branch below carries the same auto-open, so a deep link behaves the same
-          // whichever call to action the asset resolves to.
+          // whichever call to action the asset resolves to. A listing the seller can no longer
+          // honour replaces all of it with the reason it cannot be bought.
           const withAutoOpen = (children: ReactNode) => (
-            <>
+            <ListingAuthorizationGate order={order}>
               {shouldOpenBuyWithCryptoModal ? <AutoOpenCheckout asset={asset} order={order} onOpen={handleBuyWithCrypto} /> : null}
               {children}
-            </>
+            </ListingAuthorizationGate>
           )
           if (isIAP) {
             if (!wallet) {
