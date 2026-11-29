@@ -7,7 +7,8 @@ import {
   canCheckListingAuthorization,
   fetchListingAuthorization,
   getListingAuthorizationKey,
-  peekListingAuthorization
+  peekListingAuthorization,
+  subscribeToListingAuthorization
 } from './authorization'
 import { getData } from './selectors'
 import { getActiveOrder } from './utils'
@@ -45,6 +46,15 @@ export const useListingAuthorization = (order: Order | null | undefined): Listin
     return () => window.removeEventListener('focus', onFocus)
   }, [key])
 
+  // A read started elsewhere, such as the card click, updates every view of the same listing.
+  useEffect(() => {
+    if (!order || !key) {
+      return
+    }
+    return subscribeToListingAuthorization(order, status => setState({ key, status }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
   useEffect(() => {
     if (!order || !key) {
       setState({ key, status: ListingAuthorizationStatus.UNKNOWN })
@@ -65,9 +75,18 @@ export const useListingAuthorization = (order: Order | null | undefined): Listin
     )
     let isCancelled = false
     void fetchListingAuthorization(order, { force: isRefresh }).then(status => {
-      if (!isCancelled) {
-        setState({ key, status })
+      if (isCancelled) {
+        return
       }
+      // A re-read that fails says nothing new, so it does not override an answer the listing already had.
+      setState(previous =>
+        isRefresh &&
+        status === ListingAuthorizationStatus.UNKNOWN &&
+        previous.key === key &&
+        previous.status !== ListingAuthorizationStatus.CHECKING
+          ? previous
+          : { key, status }
+      )
     })
     return () => {
       isCancelled = true

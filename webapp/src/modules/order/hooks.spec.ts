@@ -1,16 +1,23 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { ChainId, Order } from '@dcl/schemas'
-import { ListingAuthorizationStatus, fetchListingAuthorization, peekListingAuthorization } from './authorization'
+import {
+  ListingAuthorizationStatus,
+  fetchListingAuthorization,
+  peekListingAuthorization,
+  subscribeToListingAuthorization
+} from './authorization'
 import { useListingAuthorization } from './hooks'
 
 jest.mock('./authorization', () => ({
   ...jest.requireActual<typeof import('./authorization')>('./authorization'),
   fetchListingAuthorization: jest.fn(),
-  peekListingAuthorization: jest.fn()
+  peekListingAuthorization: jest.fn(),
+  subscribeToListingAuthorization: jest.fn()
 }))
 
 const mockedFetch = fetchListingAuthorization as jest.MockedFunction<typeof fetchListingAuthorization>
 const mockedPeek = peekListingAuthorization as jest.MockedFunction<typeof peekListingAuthorization>
+const mockedSubscribe = subscribeToListingAuthorization as jest.MockedFunction<typeof subscribeToListingAuthorization>
 
 const anOrder = (tokenId: string): Order =>
   ({
@@ -28,6 +35,7 @@ describe('when reading the seller permission for a listing', () => {
   beforeEach(() => {
     order = anOrder('25')
     mockedPeek.mockReturnValue(undefined)
+    mockedSubscribe.mockReturnValue(() => undefined)
   })
 
   afterEach(() => {
@@ -138,6 +146,45 @@ describe('when reading the seller permission for a listing', () => {
 
     it('should keep letting the purchase through while it reads again, instead of going back to checking', () => {
       expect(seen).not.toContain(ListingAuthorizationStatus.CHECKING)
+    })
+  })
+
+  describe('and the window regains focus but the re-read fails', () => {
+    let result: { current: ListingAuthorizationStatus }
+
+    beforeEach(async () => {
+      mockedFetch.mockResolvedValueOnce(ListingAuthorizationStatus.REVOKED).mockResolvedValueOnce(ListingAuthorizationStatus.UNKNOWN)
+      ;({ result } = renderHook(() => useListingAuthorization(order)))
+      await waitFor(() => expect(result.current).toBe(ListingAuthorizationStatus.REVOKED))
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitFor(() => expect(mockedFetch).toHaveBeenCalledTimes(2))
+      await act(async () => {
+        await mockedFetch.mock.results[1].value
+      })
+    })
+
+    it('should keep the answer it already had', () => {
+      expect(result.current).toBe(ListingAuthorizationStatus.REVOKED)
+    })
+  })
+
+  describe('and a read started elsewhere settles a new answer', () => {
+    let result: { current: ListingAuthorizationStatus }
+
+    beforeEach(async () => {
+      mockedFetch.mockResolvedValueOnce(ListingAuthorizationStatus.UNKNOWN)
+      ;({ result } = renderHook(() => useListingAuthorization(order)))
+      await waitFor(() => expect(result.current).toBe(ListingAuthorizationStatus.UNKNOWN))
+      const [, listener] = mockedSubscribe.mock.calls[0]
+      act(() => {
+        listener(ListingAuthorizationStatus.REVOKED)
+      })
+    })
+
+    it('should take that answer', () => {
+      expect(result.current).toBe(ListingAuthorizationStatus.REVOKED)
     })
   })
 })

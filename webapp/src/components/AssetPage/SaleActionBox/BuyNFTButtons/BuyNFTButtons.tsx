@@ -35,19 +35,20 @@ const AutoOpenCheckout = ({
   order: Order | null
   onOpen: (asset: Asset, order: Order | null) => void
 }) => {
-  const hasOpened = useRef(false)
-  // Waits for the seller's permission to be read, so a listing that turns out unbuyable never opens the checkout.
+  const hasDecided = useRef(false)
+  // Decides once, on the first settled answer about the seller's permission: a listing that turns out unbuyable
+  // never opens the checkout, and a later re-read cannot open it without a click.
   const listingAuthorization = useListingAuthorization(order)
-  const canOpen =
-    listingAuthorization !== ListingAuthorizationStatus.CHECKING && listingAuthorization !== ListingAuthorizationStatus.REVOKED
 
   useEffect(() => {
-    if (hasOpened.current || !canOpen) {
+    if (hasDecided.current || listingAuthorization === ListingAuthorizationStatus.CHECKING) {
       return
     }
-    hasOpened.current = true
-    onOpen(asset, order)
-  }, [asset, order, onOpen, canOpen])
+    hasDecided.current = true
+    if (listingAuthorization !== ListingAuthorizationStatus.REVOKED) {
+      onOpen(asset, order)
+    }
+  }, [asset, order, onOpen, listingAuthorization])
 
   return null
 }
@@ -82,6 +83,7 @@ const BuyNFTButtons = ({
     return shouldOpenModal
   }, [location.search])
   const history = useHistory()
+  const isCardCheckPending = useRef(false)
 
   const handleBuyWithCard = useCallback(
     (asset: Asset, order?: Order) => {
@@ -95,8 +97,14 @@ const BuyNFTButtons = ({
         return
       }
       // The card goes straight to the provider without passing through the checkout modal and its guard, so a
-      // click made before the seller's permission was read waits for it here. The read is usually a cache hit.
+      // click made before the seller's permission was read waits for it here. The read is usually a cache hit,
+      // clicks made while it runs are dropped, and a REVOKED answer reaches the gate, which shows the warning.
+      if (isCardCheckPending.current) {
+        return
+      }
+      isCardCheckPending.current = true
       void fetchListingAuthorization(order).then(status => {
+        isCardCheckPending.current = false
         if (status !== ListingAuthorizationStatus.REVOKED) {
           onExecuteOrderWithCard(asset, order)
         }
@@ -124,12 +132,13 @@ const BuyNFTButtons = ({
           if (!asset) return <Loader active size="medium" className={styles.loading_asset} />
           // Every branch below carries the same auto-open, so a deep link behaves the same
           // whichever call to action the asset resolves to. A listing the seller can no longer
-          // honour replaces all of it with the reason it cannot be bought.
+          // honour replaces the call to action with the reason it cannot be bought. The auto-open
+          // sits outside the gate so it stays mounted, and with it the record that it already decided.
           const withAutoOpen = (children: ReactNode) => (
-            <ListingAuthorizationGate order={order}>
+            <>
               {shouldOpenBuyWithCryptoModal ? <AutoOpenCheckout asset={asset} order={order} onOpen={handleBuyWithCrypto} /> : null}
-              {children}
-            </ListingAuthorizationGate>
+              <ListingAuthorizationGate order={order}>{children}</ListingAuthorizationGate>
+            </>
           )
           if (isIAP) {
             if (!wallet) {

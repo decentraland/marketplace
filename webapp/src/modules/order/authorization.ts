@@ -17,6 +17,22 @@ const READ_TIMEOUT_MS = 5_000
 
 const cache = new Map<string, { expiresAt: number; status: Promise<ListingAuthorizationStatus>; resolved?: ListingAuthorizationStatus }>()
 
+const listeners = new Map<string, Set<(status: ListingAuthorizationStatus) => void>>()
+
+/** Calls `listener` with every answer a read of this listing settles, whoever started the read. */
+export function subscribeToListingAuthorization(order: Order, listener: (status: ListingAuthorizationStatus) => void): () => void {
+  const key = getListingAuthorizationKey(order)
+  const forKey = listeners.get(key) ?? new Set()
+  forKey.add(listener)
+  listeners.set(key, forKey)
+  return () => {
+    forKey.delete(listener)
+    if (forKey.size === 0) {
+      listeners.delete(key)
+    }
+  }
+}
+
 export const getListingAuthorizationKey = (order: Order): string =>
   [order.chainId, order.marketplaceAddress, order.owner, order.contractAddress, order.tokenId].join(':').toLowerCase()
 
@@ -79,6 +95,7 @@ export function fetchListingAuthorization(order: Order, options: { force?: boole
       } else {
         entry.resolved = result
         entry.expiresAt = Date.now() + (result === ListingAuthorizationStatus.REVOKED ? REVOKED_TTL_MS : AUTHORIZED_TTL_MS)
+        listeners.get(key)?.forEach(listener => listener(result))
       }
       return result
     })
@@ -90,4 +107,5 @@ export function fetchListingAuthorization(order: Order, options: { force?: boole
 
 export function clearListingAuthorizationCache() {
   cache.clear()
+  listeners.clear()
 }

@@ -1,6 +1,11 @@
 import { ChainId, Order } from '@dcl/schemas'
 import { getNetworkProvider } from 'decentraland-dapps/dist/lib/eth'
-import { ListingAuthorizationStatus, clearListingAuthorizationCache, fetchListingAuthorization } from './authorization'
+import {
+  ListingAuthorizationStatus,
+  clearListingAuthorizationCache,
+  fetchListingAuthorization,
+  subscribeToListingAuthorization
+} from './authorization'
 
 const isApprovedForAll = jest.fn()
 const getApproved = jest.fn()
@@ -256,6 +261,53 @@ describe('when reading whether a listing can still be bought', () => {
 
     it('should give both callers its answer', () => {
       expect(statuses).toEqual([ListingAuthorizationStatus.AUTHORIZED, ListingAuthorizationStatus.AUTHORIZED])
+    })
+  })
+
+  describe('and someone is listening to the listing', () => {
+    let listener: jest.Mock
+
+    beforeEach(() => {
+      listener = jest.fn()
+      subscribeToListingAuthorization(order, listener)
+    })
+
+    describe('and a read settles an answer', () => {
+      beforeEach(async () => {
+        isApprovedForAll.mockResolvedValueOnce(false)
+        getApproved.mockResolvedValueOnce(NO_ADDRESS)
+        await fetchListingAuthorization(order)
+      })
+
+      it('should hand the listener that answer', () => {
+        expect(listener).toHaveBeenCalledWith(ListingAuthorizationStatus.REVOKED)
+      })
+    })
+
+    describe('and a read fails', () => {
+      beforeEach(async () => {
+        isApprovedForAll.mockRejectedValueOnce(new Error('network error'))
+        await fetchListingAuthorization(order)
+      })
+
+      it('should not bother the listener', () => {
+        expect(listener).not.toHaveBeenCalled()
+      })
+    })
+  })
+
+  describe('and a listener stopped listening', () => {
+    let listener: jest.Mock
+
+    beforeEach(async () => {
+      listener = jest.fn()
+      subscribeToListingAuthorization(order, listener)()
+      isApprovedForAll.mockResolvedValueOnce(true)
+      await fetchListingAuthorization(order)
+    })
+
+    it('should not call it', () => {
+      expect(listener).not.toHaveBeenCalled()
     })
   })
 })
