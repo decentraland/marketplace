@@ -228,4 +228,34 @@ describe('when reading whether a listing can still be bought', () => {
       expect(isApprovedForAll).toHaveBeenCalledTimes(1)
     })
   })
+
+  describe('and a settled answer is read again with force', () => {
+    beforeEach(async () => {
+      isApprovedForAll.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+      getApproved.mockResolvedValueOnce(NO_ADDRESS)
+      await fetchListingAuthorization(order)
+      status = await fetchListingAuthorization(order, { force: true })
+    })
+
+    it('should read the chain again instead of answering from the cache', () => {
+      expect(status).toBe(ListingAuthorizationStatus.AUTHORIZED)
+    })
+  })
+
+  describe('and a forced read arrives while another read is in flight', () => {
+    let statuses: ListingAuthorizationStatus[]
+
+    beforeEach(async () => {
+      isApprovedForAll.mockResolvedValueOnce(true)
+      statuses = await Promise.all([fetchListingAuthorization(order), fetchListingAuthorization(order, { force: true })])
+    })
+
+    it('should join the read in flight', () => {
+      expect(isApprovedForAll).toHaveBeenCalledTimes(1)
+    })
+
+    it('should give both callers its answer', () => {
+      expect(statuses).toEqual([ListingAuthorizationStatus.AUTHORIZED, ListingAuthorizationStatus.AUTHORIZED])
+    })
+  })
 })

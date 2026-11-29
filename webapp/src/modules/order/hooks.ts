@@ -33,13 +33,14 @@ const getInitialListingAuthorization = (order: Order | null | undefined): Listin
 export const useListingAuthorization = (order: Order | null | undefined): ListingAuthorizationStatus => {
   const key = order && canCheckListingAuthorization(order) ? getListingAuthorizationKey(order) : null
   const [state, setState] = useState(() => ({ key, status: getInitialListingAuthorization(order) }))
-  const [refreshes, setRefreshes] = useState(0)
+  // Focus re-reads belong to the listing they were requested for, so moving to another one starts clean.
+  const [focusRefresh, setFocusRefresh] = useState<{ key: string | null; count: number }>({ key: null, count: 0 })
 
   useEffect(() => {
     if (!key) {
       return
     }
-    const onFocus = () => setRefreshes(count => count + 1)
+    const onFocus = () => setFocusRefresh(previous => ({ key, count: previous.key === key ? previous.count + 1 : 1 }))
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [key])
@@ -49,19 +50,21 @@ export const useListingAuthorization = (order: Order | null | undefined): Listin
       setState({ key, status: ListingAuthorizationStatus.UNKNOWN })
       return
     }
-    const cached = peekListingAuthorization(order)
+    const isRefresh = focusRefresh.key === key && focusRefresh.count > 0
+    const cached = isRefresh ? undefined : peekListingAuthorization(order)
     if (cached) {
       setState({ key, status: cached })
       return
     }
-    // A re-read of the same listing keeps showing the last answer instead of flashing back to CHECKING.
+    // A re-read of the same listing keeps showing the last answer, UNKNOWN included, instead of going back to
+    // CHECKING: the checkout holds a loader on CHECKING, and a focus event fires every time a wallet popup closes.
     setState(previous =>
-      previous.key === key && previous.status !== ListingAuthorizationStatus.UNKNOWN
+      previous.key === key && previous.status !== ListingAuthorizationStatus.CHECKING
         ? previous
         : { key, status: ListingAuthorizationStatus.CHECKING }
     )
     let isCancelled = false
-    void fetchListingAuthorization(order).then(status => {
+    void fetchListingAuthorization(order, { force: isRefresh }).then(status => {
       if (!isCancelled) {
         setState({ key, status })
       }
@@ -71,7 +74,7 @@ export const useListingAuthorization = (order: Order | null | undefined): Listin
     }
     // `key` already captures every field of the order the read depends on; the object itself is rebuilt on each fetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, refreshes])
+  }, [key, focusRefresh])
 
   // Until the effect catches up with a different order, answer for that order rather than the previous one.
   return state.key === key ? state.status : getInitialListingAuthorization(order)

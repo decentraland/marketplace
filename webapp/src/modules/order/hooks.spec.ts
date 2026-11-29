@@ -110,5 +110,34 @@ describe('when reading the seller permission for a listing', () => {
     it('should read again and show the listing as buyable', async () => {
       await waitFor(() => expect(result.current).toBe(ListingAuthorizationStatus.AUTHORIZED))
     })
+
+    it('should bypass the cached answer when reading again', () => {
+      expect(mockedFetch).toHaveBeenLastCalledWith(order, { force: true })
+    })
+  })
+
+  describe('and the window regains focus after a read that failed', () => {
+    let result: { current: ListingAuthorizationStatus }
+    let seen: ListingAuthorizationStatus[]
+
+    beforeEach(async () => {
+      seen = []
+      mockedFetch.mockResolvedValueOnce(ListingAuthorizationStatus.UNKNOWN).mockReturnValueOnce(new Promise(() => undefined))
+      ;({ result } = renderHook(() => {
+        const status = useListingAuthorization(order)
+        seen.push(status)
+        return status
+      }))
+      await waitFor(() => expect(result.current).toBe(ListingAuthorizationStatus.UNKNOWN))
+      seen = []
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitFor(() => expect(mockedFetch).toHaveBeenCalledTimes(2))
+    })
+
+    it('should keep letting the purchase through while it reads again, instead of going back to checking', () => {
+      expect(seen).not.toContain(ListingAuthorizationStatus.CHECKING)
+    })
   })
 })

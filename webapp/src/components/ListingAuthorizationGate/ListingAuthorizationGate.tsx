@@ -5,7 +5,8 @@ import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { Icon } from 'decentraland-ui'
 import { ListingAuthorizationStatus } from '../../modules/order/authorization'
 import { useListingAuthorization } from '../../modules/order/hooks'
-import styles from './ListingAuthorizationGate.module.css'
+// Same look as the estate upgrade warning, which this sits next to on the asset page.
+import styles from '../EstateUpgradeWarning/EstateUpgradeWarning.module.css'
 
 type Props = {
   order: Order | null | undefined

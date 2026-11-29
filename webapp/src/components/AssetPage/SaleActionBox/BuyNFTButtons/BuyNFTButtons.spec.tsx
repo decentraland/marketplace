@@ -6,7 +6,7 @@ import { CreditsResponse } from 'decentraland-dapps/dist/modules/credits/types'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { ContractName, getContract } from 'decentraland-transactions'
 import { Asset, AssetType } from '../../../../modules/asset/types'
-import { ListingAuthorizationStatus } from '../../../../modules/order/authorization'
+import { ListingAuthorizationStatus, fetchListingAuthorization } from '../../../../modules/order/authorization'
 import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { renderWithProviders } from '../../../../utils/test'
 import BuyNFTButtons from './BuyNFTButtons'
@@ -44,7 +44,13 @@ jest.mock('../../../../modules/order/hooks', () => ({
   useListingAuthorization: jest.fn()
 }))
 
+jest.mock('../../../../modules/order/authorization', () => ({
+  ...jest.requireActual<typeof import('../../../../modules/order/authorization')>('../../../../modules/order/authorization'),
+  fetchListingAuthorization: jest.fn()
+}))
+
 const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
+const mockedFetchListingAuthorization = fetchListingAuthorization as jest.MockedFunction<typeof fetchListingAuthorization>
 
 beforeEach(() => {
   mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.UNKNOWN)
@@ -56,11 +62,14 @@ afterEach(() => {
 })
 
 jest.mock('./BuyWithCryptoButton', () => ({ BuyWithCryptoButton: () => <button>buy</button> }))
-jest.mock('./BuyWithCardButton', () => ({ BuyWithCardButton: () => <button>card</button> }))
+jest.mock('./BuyWithCardButton', () => ({
+  BuyWithCardButton: ({ onClick }: { onClick: () => void }) => <button onClick={onClick}>card</button>
+}))
 
 function renderButtons(url: string, overrides: Partial<Props> = {}) {
   const onBuyWithCrypto = jest.fn()
   const onUseCredits = jest.fn()
+  const onExecuteOrderWithCard = jest.fn()
   const props = {
     asset: ITEM,
     assetType: AssetType.ITEM,
@@ -69,7 +78,7 @@ function renderButtons(url: string, overrides: Partial<Props> = {}) {
     credits: null,
     isConnecting: false,
     onBuyWithCrypto,
-    onExecuteOrderWithCard: jest.fn(),
+    onExecuteOrderWithCard,
     onBuyItemWithCard: jest.fn(),
     onUseCredits,
     ...overrides
@@ -78,7 +87,7 @@ function renderButtons(url: string, overrides: Partial<Props> = {}) {
   const rendered = renderWithProviders(<BuyNFTButtons {...props} />, { initialEntries: [url] })
   // Re-renders the same component, which is what a dispatch sitting in the render body reacted to.
   const rerender = () => rendered.rerender(<BuyNFTButtons {...props} />)
-  return { onBuyWithCrypto, onUseCredits, rerender }
+  return { onBuyWithCrypto, onUseCredits, onExecuteOrderWithCard, rerender }
 }
 
 // A `buyWithCrypto=true` deep link opens the checkout on arrival. The call used to sit in the render
@@ -230,6 +239,48 @@ describe('when a deep link asks for the checkout while the seller permission is 
 
     it('should open the checkout once', () => {
       expect(onBuyWithCrypto).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('when the card is clicked before the seller permission was read', () => {
+  let onExecuteOrderWithCard: jest.Mock
+
+  beforeEach(() => {
+    mockProvidedAsset = { ...ITEM, tokenId: '25' } as unknown as Asset
+    mockProvidedOrder = {
+      id: 'an-order',
+      chainId: ChainId.MATIC_MAINNET,
+      marketplaceAddress: '0xmarketplace',
+      owner: '0xseller',
+      contractAddress: '0xcollection',
+      tokenId: '25',
+      price: ITEM_PRICE
+    } as Order
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.CHECKING)
+    ;({ onExecuteOrderWithCard } = renderButtons('/', { assetType: AssetType.NFT, tokenId: '25' }))
+  })
+
+  describe('and the read finds the permission removed', () => {
+    beforeEach(async () => {
+      mockedFetchListingAuthorization.mockResolvedValueOnce(ListingAuthorizationStatus.REVOKED)
+      await userEvent.click(await screen.findByText('card'))
+      await waitFor(() => expect(mockedFetchListingAuthorization).toHaveBeenCalled())
+    })
+
+    it('should not send the buyer to the card checkout', () => {
+      expect(onExecuteOrderWithCard).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('and the read finds the permission in place', () => {
+    beforeEach(async () => {
+      mockedFetchListingAuthorization.mockResolvedValueOnce(ListingAuthorizationStatus.AUTHORIZED)
+      await userEvent.click(await screen.findByText('card'))
+    })
+
+    it('should send the buyer to the card checkout', async () => {
+      await waitFor(() => expect(onExecuteOrderWithCard).toHaveBeenCalledTimes(1))
     })
   })
 })

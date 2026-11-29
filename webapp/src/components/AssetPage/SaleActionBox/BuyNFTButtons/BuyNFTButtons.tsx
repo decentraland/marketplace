@@ -9,7 +9,7 @@ import { config } from '../../../../config'
 import { Asset } from '../../../../modules/asset/types'
 import { isNFT } from '../../../../modules/asset/utils'
 import { useIsIAP } from '../../../../modules/iap/useIAP'
-import { ListingAuthorizationStatus } from '../../../../modules/order/authorization'
+import { ListingAuthorizationStatus, fetchListingAuthorization } from '../../../../modules/order/authorization'
 import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { getBasename } from '../../../../modules/routing/basename'
 import { locations } from '../../../../modules/routing/locations'
@@ -86,7 +86,21 @@ const BuyNFTButtons = ({
   const handleBuyWithCard = useCallback(
     (asset: Asset, order?: Order) => {
       analytics?.track(events.CLICK_GO_TO_BUY_NFT_WITH_CARD)
-      !isNFT(asset) ? onBuyItemWithCard(asset) : onExecuteOrderWithCard(asset, order)
+      if (!isNFT(asset)) {
+        onBuyItemWithCard(asset)
+        return
+      }
+      if (!order) {
+        onExecuteOrderWithCard(asset, order)
+        return
+      }
+      // The card goes straight to the provider without passing through the checkout modal and its guard, so a
+      // click made before the seller's permission was read waits for it here. The read is usually a cache hit.
+      void fetchListingAuthorization(order).then(status => {
+        if (status !== ListingAuthorizationStatus.REVOKED) {
+          onExecuteOrderWithCard(asset, order)
+        }
+      })
     },
     [analytics, onBuyItemWithCard, onExecuteOrderWithCard]
   )
