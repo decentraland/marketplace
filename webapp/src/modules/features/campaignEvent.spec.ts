@@ -38,14 +38,14 @@ describe('when picking the artwork for a language', () => {
   })
 
   describe('and the artwork was drawn in that language', () => {
-    it('should return that artwork', () => {
-      expect(themeEventImages(event, 'es')).toBe(event.banner.images.es)
+    it.each(['es', 'zh'] as const)('should return the %s artwork', locale => {
+      expect(themeEventImages(event, locale)).toBe(event.banner.images[locale])
     })
   })
 
   describe('and no artwork was drawn in that language', () => {
     it('should fall back to the English artwork', () => {
-      expect(themeEventImages(event, 'zh')).toBe(event.banner.images.en)
+      expect(themeEventImages(event, 'fr')).toBe(event.banner.images.en)
     })
   })
 })

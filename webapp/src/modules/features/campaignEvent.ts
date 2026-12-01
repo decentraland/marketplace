@@ -2,9 +2,11 @@ import holidaysEn from '../../images/campaign/holidays/banner-en.webp'
 import holidaysEs from '../../images/campaign/holidays/banner-es.webp'
 import holidaysMobileEn from '../../images/campaign/holidays/banner-mobile-en.webp'
 import holidaysMobileEs from '../../images/campaign/holidays/banner-mobile-es.webp'
+import holidaysMobileZh from '../../images/campaign/holidays/banner-mobile-zh.webp'
+import holidaysZh from '../../images/campaign/holidays/banner-zh.webp'
 import type { CampaignTheme } from './campaignTheme'
 
-type ArtLocale = 'en' | 'es'
+type ArtLocale = 'en' | 'es' | 'zh'
 
 export type ThemeEvent = {
   /** Translation key for the event's name: its tab, and its badge on an item's page. */
@@ -67,7 +69,8 @@ const THEME_EVENTS: Partial<Record<CampaignTheme, ThemeEvent>> = {
       ctaKey: 'campaign.holidays.cta',
       images: {
         en: { desktop: holidaysEn, mobile: holidaysMobileEn },
-        es: { desktop: holidaysEs, mobile: holidaysMobileEs }
+        es: { desktop: holidaysEs, mobile: holidaysMobileEs },
+        zh: { desktop: holidaysZh, mobile: holidaysMobileZh }
       }
     }
   }
@@ -81,9 +84,11 @@ export function campaignThemeEvent(theme: CampaignTheme | null): ThemeEvent | nu
   return (theme && THEME_EVENTS[theme]) || null
 }
 
+const isArtLocale = (locale: string): locale is ArtLocale => locale === 'en' || locale === 'es' || locale === 'zh'
+
 /** The event's banner artwork in the reader's language. */
 export function themeEventImages(event: ThemeEvent, locale: string): { desktop: string; mobile: string } {
-  return locale === 'es' ? event.banner.images.es : event.banner.images.en
+  return event.banner.images[isArtLocale(locale) ? locale : 'en']
 }
 
 /** Whether an item belongs to the event. */
