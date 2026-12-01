@@ -82,7 +82,7 @@ const WearableDetail = ({ nft }: Props) => {
               <GenderBadge bodyShapes={wearable.bodyShapes} assetType={AssetType.NFT} section={Section.WEARABLES} />
               {wearable.isSmart ? <SmartBadge assetType={AssetType.NFT} /> : null}
               {nft.utility ? <UtilityBadge /> : null}
-              <CampaignBadge contract={nft.contractAddress} />
+              <CampaignBadge contract={nft.contractAddress} itemId={nft.itemId} />
               {(nft.entity?.metadata as Wearable)?.data?.blockVrmExport && (
                 <Popup
                   on="hover"

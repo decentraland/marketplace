@@ -25,6 +25,11 @@
   background-size: 400% 100%;
 }
 
+/* The anchor the holiday lights hang from. */
+.Navigation {
+  position: relative;
+}
+
 .Navigation .download-icon {
   display: inline-block;
   width: 13px;

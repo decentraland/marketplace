@@ -2,8 +2,8 @@ import { parseCampaignTheme } from './campaignTheme'
 
 describe('when parsing a campaign theme', () => {
   describe('and the value names a theme this build has', () => {
-    it('should return it', () => {
-      expect(parseCampaignTheme('halloween')).toBe('halloween')
+    it.each(['halloween', 'holidays'])('should return %s', theme => {
+      expect(parseCampaignTheme(theme)).toBe(theme)
     })
   })
 

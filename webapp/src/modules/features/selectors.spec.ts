@@ -3,6 +3,7 @@ import { INITIAL_STATE } from 'decentraland-dapps/dist/modules/features/reducer'
 import { getFeatureVariant, getIsFeatureEnabled, hasLoadedInitialFlags } from 'decentraland-dapps/dist/modules/features/selectors'
 import { ApplicationName } from 'decentraland-dapps/dist/modules/features/types'
 import { RootState } from '../reducer'
+import { campaignThemeEvent } from './campaignEvent'
 import {
   getIsCampaignBrowserEnabled,
   getIsCampaignCollectiblesBannerEnabled,
@@ -16,6 +17,7 @@ import {
   getIsUnityWearablePreviewEnabled,
   getIsSocialEmotesEnabled,
   getCampaignTheme,
+  getCampaignThemeEvent,
   getIsCancelledOrdersBannerEnabled
 } from './selectors'
 import { FeatureName } from './types'
@@ -284,6 +286,49 @@ describe('when getting the campaign theme', () => {
       it('should return null rather than take the page down with it', () => {
         expect(getCampaignTheme(state)).toBeNull()
       })
+    })
+  })
+})
+
+describe('when getting the event the campaign theme ships', () => {
+  let getFeatureVariantMock: jest.MockedFunction<typeof getFeatureVariant>
+
+  const aVariantWith = (value: string) => ({ payload: { value } }) as ReturnType<typeof getFeatureVariant>
+
+  beforeEach(() => {
+    getFeatureVariantMock = getFeatureVariant as jest.MockedFunction<typeof getFeatureVariant>
+    getFeatureVariantMock.mockReset()
+    getIsFeatureEnabledMock.mockReturnValue(true)
+  })
+
+  describe('and the running theme ships one', () => {
+    beforeEach(() => {
+      getFeatureVariantMock.mockReturnValue(aVariantWith('holidays'))
+    })
+
+    it('should return that event', () => {
+      expect(getCampaignThemeEvent(state)).toBe(campaignThemeEvent('holidays'))
+    })
+  })
+
+  describe('and the running theme ships none', () => {
+    beforeEach(() => {
+      getFeatureVariantMock.mockReturnValue(aVariantWith('halloween'))
+    })
+
+    it('should return null, leaving the event to the CMS campaign', () => {
+      expect(getCampaignThemeEvent(state)).toBeNull()
+    })
+  })
+
+  describe('and the campaign browser is off', () => {
+    beforeEach(() => {
+      getIsFeatureEnabledMock.mockReturnValue(false)
+      getFeatureVariantMock.mockReturnValue(aVariantWith('holidays'))
+    })
+
+    it('should return null, so the event goes down with the flag', () => {
+      expect(getCampaignThemeEvent(state)).toBeNull()
     })
   })
 })

@@ -4,7 +4,9 @@ import classNames from 'classnames'
 import { ContentfulLocale } from '@dcl/schemas'
 import { Banner } from 'decentraland-dapps/dist/containers/Banner'
 import { getAssets, getBanner } from 'decentraland-dapps/dist/modules/campaign/selectors'
+import { getCampaignTheme, getCampaignThemeEvent } from '../../modules/features/selectors'
 import { RootState } from '../../modules/reducer'
+import CampaignArtBanner from './CampaignArtBanner'
 import { Props } from './CampaignBanner.types'
 import styles from './CampaignBanner.module.css'
 
@@ -30,6 +32,14 @@ const getArtworkWidth = (state: RootState, id: string): number | undefined => {
 // so the artwork gets the same size, gutter and spacing on all of them.
 const CampaignBanner = ({ id }: Props) => {
   const artworkWidth = useSelector((state: RootState) => getArtworkWidth(state, id))
+  const theme = useSelector(getCampaignTheme)
+  const themeEvent = useSelector(getCampaignThemeEvent)
+
+  // An event the theme ships brings its own banner for every slot, and the slot's CMS entry is ignored.
+  if (theme && themeEvent) {
+    return <CampaignArtBanner slot={id} theme={theme} event={themeEvent} />
+  }
+
   // Framed until the artwork proves it does not need to be: the treatment only ever draws LESS of the
   // strip with stretched art, so it is the safe guess for a banner that has not loaded yet.
   const isFramed = artworkWidth === undefined || artworkWidth < FULL_WIDTH_ARTWORK

@@ -1,0 +1,129 @@
+/* Drawn at the artwork's own ratio (1920x340), so below that width the strip IS the image and nothing of it
+   is cropped: the lettering on the left and the free sky on the right, where the button sits. */
+.banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  /* Stated rather than left to stretch: with an auto width the ratio would carry the height cap over to
+     the width, and on a wider window the strip would stop short at 1920px instead of filling it. */
+  width: 100%;
+  aspect-ratio: 1920 / 340;
+  max-height: 340px;
+  margin-bottom: 40px;
+  overflow: hidden;
+  background: #14161b;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center right;
+}
+
+/* Spans the whole banner under the copy, so a click anywhere on the artwork goes where its button goes. */
+.artLink {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+/* A headline over the banner-wide link lets the click through to it; the button keeps its own. */
+.inner[data-over-link] {
+  pointer-events: none;
+}
+
+.headline {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cta {
+  pointer-events: auto;
+}
+
+@media (min-width: 768px) {
+  .banner {
+    /* Out to the window edges: PageLayout's content gutter is the only thing between us and them. */
+    width: calc(100% + 48px);
+    margin-inline: -24px;
+  }
+
+  .inner {
+    /* Onto the page's content column, where the section titles below start and end. */
+    padding-inline: max(48px, calc((100% - 1360px) / 2));
+  }
+}
+
+/* PAST THE ARTWORK'S OWN WIDTH the strip is filled rather than stretched: the sharp copy stops at its native
+   width and centres, and a blurred copy of the same image fills each side. `600% 100%` samples only the edge
+   sixth of the frame nearest each side, so the filler carries the art's own light and none of its subject. */
+@media (min-width: 1920px) {
+  .banner::before,
+  .banner::after {
+    content: '';
+    position: absolute;
+    /* Overscanned top and bottom, or the blur fades into transparency at the edges of the strip. */
+    top: -6%;
+    bottom: -6%;
+    z-index: 0;
+    background-image: var(--banner-art);
+    background-size: 600% 100%;
+    filter: blur(32px);
+    pointer-events: none;
+  }
+
+  .banner::before {
+    left: -6%;
+    right: 50%;
+    background-position: left center;
+  }
+
+  .banner::after {
+    left: 50%;
+    right: -6%;
+    background-position: right center;
+  }
+
+  .art {
+    left: 0;
+    right: 0;
+    width: 1920px;
+    margin-inline: auto;
+    z-index: 1;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 140px, #000 calc(100% - 140px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 140px, #000 calc(100% - 140px), transparent);
+  }
+}
+
+/* The phone artwork is its own square composition, lettering on top, with the button centred near the
+   bottom edge. */
+@media (max-width: 767px) {
+  .banner {
+    aspect-ratio: 1 / 1;
+    max-height: none;
+    align-items: flex-end;
+    padding-bottom: 32px;
+  }
+
+  .inner {
+    justify-content: center;
+  }
+}

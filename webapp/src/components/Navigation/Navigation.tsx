@@ -14,11 +14,21 @@ import { Section } from '../../modules/vendor/decentraland'
 import * as decentraland from '../../modules/vendor/decentraland'
 import * as events from '../../utils/events'
 import { AssetStatusFilter } from '../../utils/filters'
+import HolidayLights from '../HolidayLights'
 import { NavigationTab, Props } from './Navigation.types'
 import './Navigation.css'
 
 const Navigation = (props: Props) => {
-  const { activeTab, isFullscreen, campaignTab, isCampaignBrowserEnabled, isConnected, onOpenBuyManaWithFiatModal, onClearFilters } = props
+  const {
+    activeTab,
+    isFullscreen,
+    campaignTab,
+    campaignTheme,
+    isCampaignBrowserEnabled,
+    isConnected,
+    onOpenBuyManaWithFiatModal,
+    onClearFilters
+  } = props
   const analytics = getAnalytics()
   const isMobile = useMobileMediaQuery()
   const isIAP = useIsIAP()
@@ -116,6 +126,8 @@ const Navigation = (props: Props) => {
           </Tabs.Right>
         ) : null}
       </Tabs>
+      {/* Hung from the bar rather than from the page, so it always runs along the bar's bottom edge. */}
+      {campaignTheme === 'holidays' ? <HolidayLights /> : null}
     </div>
   )
 }

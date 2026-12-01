@@ -8,8 +8,11 @@
  * Paired with the `html[data-campaign-theme='…']` blocks at the end of themes/shop-parity.css, and the two
  * have to move together: a name added here with no CSS renders purple and looks like a broken flag, and
  * CSS added without the name can never fire at all.
+ *
+ * A theme can also ship its own event and banner art in the bundle (campaignEvent.ts), which then stand in
+ * for the CMS campaign while it runs.
  */
-export const CAMPAIGN_THEMES = ['halloween'] as const
+export const CAMPAIGN_THEMES = ['halloween', 'holidays'] as const
 
 export type CampaignTheme = (typeof CAMPAIGN_THEMES)[number]
 

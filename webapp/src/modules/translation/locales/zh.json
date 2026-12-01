@@ -99,6 +99,13 @@
     "makers_place": "MakersPlace",
     "known_origin": "KnownOrigin"
   },
+  "campaign": {
+    "holidays": {
+      "tab": "JollyDays",
+      "headline": "JollyDays：准备好你的背包",
+      "cta": "探索系列"
+    }
+  },
   "navigation": {
     "overview": "概述",
     "mvmf": "元界音乐节",

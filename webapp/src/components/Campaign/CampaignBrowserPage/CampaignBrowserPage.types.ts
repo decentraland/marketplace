@@ -1,5 +1,6 @@
 import { AssetType } from '../../../modules/asset/types'
 import { fetchEventRequest } from '../../../modules/event/actions'
+import { ThemeEvent } from '../../../modules/features/campaignEvent'
 import { Section } from '../../../modules/vendor/routing/types'
 import { VendorName } from '../../../modules/vendor/types'
 
@@ -17,4 +18,6 @@ export type Props = {
   additionalCampaignTags: string[]
   isLoadingCampaign?: boolean
   isFetchingEvent?: boolean
+  /** The event the running theme ships in the bundle. While there is one, the CMS campaign is ignored. */
+  themeEvent: ThemeEvent | null
 }

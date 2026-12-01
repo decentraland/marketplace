@@ -1,7 +1,9 @@
 import { screen } from '@testing-library/react'
+import { RootState } from '../../modules/reducer'
 import { locations } from '../../modules/routing/locations'
 import { renderWithProviders } from '../../utils/test'
 import Navigation from './Navigation'
+import NavigationContainer from './Navigation.container'
 import { NavigationTab, Props } from './Navigation.types'
 
 // A desktop viewport. decentraland-ui's Tabs picks its layout with media queries jsdom cannot answer, so it is
@@ -52,6 +54,50 @@ describe('Navigation', () => {
     it('should not show the activity icon', () => {
       renderNavigation({ isConnected: false })
       expect(screen.queryByTestId('navigation-activity')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('when the holiday skin is on', () => {
+    it('should hang the string of lights from the bar', () => {
+      renderNavigation({ campaignTheme: 'holidays' })
+      expect(screen.getByTestId('holiday-lights')).toBeInTheDocument()
+    })
+  })
+
+  describe('when another skin is on', () => {
+    it('should not hang the lights', () => {
+      renderNavigation({ campaignTheme: 'halloween' })
+      expect(screen.queryByTestId('holiday-lights')).not.toBeInTheDocument()
+    })
+  })
+})
+
+describe('Navigation container', () => {
+  describe('when the running theme ships its own event', () => {
+    let preloadedState: Partial<RootState>
+
+    beforeEach(() => {
+      preloadedState = {
+        features: {
+          data: {
+            marketplace: {
+              name: 'marketplace',
+              flags: { 'marketplace-campaign-browser': true },
+              variants: {
+                'marketplace-campaign-browser': { name: 'holidays', enabled: true, payload: { type: 'string', value: 'holidays' } }
+              }
+            }
+          },
+          hasLoadedInitialFlags: true,
+          loading: [],
+          error: null
+        }
+      } as unknown as Partial<RootState>
+    })
+
+    it('should name the event tab after it, with no campaign in the CMS', () => {
+      renderWithProviders(<NavigationContainer />, { preloadedState })
+      expect(screen.getByRole('link', { name: 'JollyDays' }).getAttribute('href')).toMatch(/^\/campaign\?/)
     })
   })
 })

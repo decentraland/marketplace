@@ -1,0 +1,15 @@
+/* The full-viewport, non-interactive sheet one layer of snow is drawn on. The back layer sits behind the
+   page's content like the drifting tile and is seen only through the gaps; the front one sits over the
+   content but under the top bar, so no flake ever crosses a menu or the search field. */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.snowfall[data-depth='front'] {
+  z-index: 35;
+}

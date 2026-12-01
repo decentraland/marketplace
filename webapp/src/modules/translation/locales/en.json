@@ -101,6 +101,13 @@
     "makers_place": "MakersPlace",
     "known_origin": "KnownOrigin"
   },
+  "campaign": {
+    "holidays": {
+      "tab": "JollyDays",
+      "headline": "JollyDays: get your backpack ready",
+      "cta": "Explore collection"
+    }
+  },
   "navigation": {
     "overview": "Overview",
     "mvmf": "Metaverse Music Festival",

@@ -25,17 +25,19 @@ const CampaignBrowserPage = (props: Props) => {
     campaignItemIds,
     additionalCampaignTags,
     isCampaignBrowserEnabled,
-    isFetchingEvent
+    isFetchingEvent,
+    themeEvent
   } = props
   const vendor = isVendor(props.vendor) ? props.vendor : VendorName.DECENTRALAND
 
   // Still fetched when the campaign names its items: the tag may also resolve collections, and the page has
   // to settle either way before it can tell "nothing tagged" from "not asked yet".
+  // Not for an event the theme ships, which names its items outright and has no tag to resolve.
   useEffect(() => {
-    if (campaignTag && !isFetchingEvent && Object.values(contracts).length === 0) {
+    if (!themeEvent && campaignTag && !isFetchingEvent && Object.values(contracts).length === 0) {
       onFetchEventContracts(campaignTag, additionalCampaignTags ?? [])
     }
-  }, [onFetchEventContracts, campaignTag, isFetchingEvent, contracts])
+  }, [onFetchEventContracts, themeEvent, campaignTag, isFetchingEvent, contracts])
 
   const activeTab = NavigationTab.CAMPAIGN_BROWSER
   // When there are no contracts for the campaign, use the zero address which will end up showing no items
@@ -48,11 +50,13 @@ const CampaignBrowserPage = (props: Props) => {
   // Without this the page renders its empty state for a campaign that selects only by item, because the
   // guard below used to ask for tagged COLLECTIONS and a curated event has none.
   const hasSomethingToShow = namesItems || Object.values(contracts).length > 0
+  const isReady = Boolean(themeEvent) || (hasSomethingToShow && !isLoadingCampaign && !isFetchingEvent && Boolean(campaignTag))
+  const selection = themeEvent ? { ids: themeEvent.items } : namesItems ? { ids: campaignItemIds } : { contracts: campaignContracts }
 
   return isCampaignBrowserEnabled ? (
     <PageLayout activeTab={activeTab}>
       <div className="CampaignBrowserPage">
-        {hasSomethingToShow && !isLoadingCampaign && !isFetchingEvent && campaignTag ? (
+        {isReady ? (
           <>
             <CampaignBanner id={MARKETPLACE_CAMPAIGN_COLLECTIBLES_BANNER_ID} />
             <AssetBrowse
@@ -61,7 +65,7 @@ const CampaignBrowserPage = (props: Props) => {
               view={View.MARKET}
               section={section}
               sections={[Section.WEARABLES, Section.EMOTES]}
-              {...(namesItems ? { ids: campaignItemIds } : { contracts: campaignContracts })}
+              {...selection}
             />
           </>
         ) : (

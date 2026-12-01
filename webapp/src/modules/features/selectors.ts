@@ -8,6 +8,7 @@ import {
 import { ApplicationName } from 'decentraland-dapps/dist/modules/features/types'
 import { RootState } from '../reducer'
 import { getWallet } from '../wallet/selectors'
+import { campaignThemeEvent, type ThemeEvent } from './campaignEvent'
 import { parseCampaignTheme, type CampaignTheme } from './campaignTheme'
 import { FeatureName } from './types'
 
@@ -82,6 +83,9 @@ export const getCampaignTheme = (state: RootState): CampaignTheme | null => {
     return null
   }
 }
+
+/** The event the running theme ships in the bundle, which replaces the CMS campaign while it runs. */
+export const getCampaignThemeEvent = (state: RootState): ThemeEvent | null => campaignThemeEvent(getCampaignTheme(state))
 
 export const getIsLandCrossChainEnabled = (state: RootState) => {
   if (hasLoadedInitialFlags(state)) {

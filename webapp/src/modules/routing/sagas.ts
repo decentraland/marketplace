@@ -25,7 +25,7 @@ import {
 import { REGISTRAR_ADDRESS } from '../ens/sagas'
 import { getData as getEventsData } from '../event/selectors'
 import { fetchFavoritedItemsRequest } from '../favorites/actions'
-import { getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
+import { getCampaignThemeEvent, getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
 import {
   BUY_ITEM_CROSS_CHAIN_SUCCESS,
   BUY_ITEM_SUCCESS,
@@ -128,7 +128,12 @@ export function* handleBrowse(action: BrowseAction) {
 
   let campaignSelection: Pick<BrowseOptions, 'contracts' | 'ids'> = {}
   if (isInACampaignRoute) {
-    if (options.contracts && options.contracts.length > 0) {
+    const themeEvent = (yield select(getCampaignThemeEvent)) as ReturnType<typeof getCampaignThemeEvent>
+    if (themeEvent) {
+      // An event the theme ships is the whole selection. A collection left in the URL by an older link would
+      // otherwise narrow it to that one collection the first time a filter changes.
+      campaignSelection = { ids: themeEvent.items, contracts: undefined }
+    } else if (options.contracts && options.contracts.length > 0) {
       campaignSelection = { contracts: options.contracts }
     } else {
       // A campaign that names its items ONE BY ONE selects by those alone. The catalogue INTERSECTS `id`

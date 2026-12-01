@@ -1,0 +1,56 @@
+/* Hung from the bottom edge of the bar it is mounted in, full width, and never in the way: it draws over the
+   top of the page below but takes no clicks. */
+.string {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 44px;
+  overflow: hidden;
+  pointer-events: none;
+  /* Over a campaign banner that opens the page, whose copy and link sit at 2. */
+  z-index: 3;
+}
+
+.string svg {
+  display: block;
+  overflow: visible;
+}
+
+.wire {
+  fill: none;
+  stroke: #0d3b25;
+  stroke-width: 2;
+}
+
+.socket {
+  fill: #1a5a3a;
+}
+
+.bulb {
+  fill: var(--bulb);
+  filter: drop-shadow(0 0 4px var(--bulb)) drop-shadow(0 2px 9px var(--bulb));
+  animation: twinkle var(--twinkle-s) ease-in-out var(--twinkle-delay) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb {
+    animation: none;
+  }
+}
+
+/* Mostly lit, with a short dip: a string of lights that spends half its time dark reads as broken, not as
+   twinkling. */
+@keyframes twinkle {
+  0%,
+  62%,
+  100% {
+    opacity: 1;
+  }
+  74% {
+    opacity: 0.35;
+  }
+  86% {
+    opacity: 0.9;
+  }
+}
