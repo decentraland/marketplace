@@ -1140,3 +1140,58 @@ html[data-campaign-theme='halloween'] body::before {
 html[data-campaign-theme='halloween'] .campaign-tab-animation {
   background-image: linear-gradient(to right, #ffb300 0%, #ff7a18 20%, #ff4d00 40%, #a33500 55%, #ff6a00 75%, #ffb300 100%);
 }
+
+/* Holidays: the same radial geometry turned to a winter night. Midnight blue instead of the purple, with
+   moonlight banked up from the bottom edge the way it comes off a field of snow, and a faint warm glow at
+   the top where the string of lights hangs from the tab bar. */
+html[data-campaign-theme='holidays'] {
+  background-color: #080b22;
+  background-image: radial-gradient(
+      60% 40% at 50% 106%,
+      rgba(186, 220, 255, 0.3) 0%,
+      rgba(140, 186, 255, 0.1) 48%,
+      rgba(140, 186, 255, 0) 78%
+    ),
+    radial-gradient(70% 26% at 50% -4%, rgba(255, 196, 120, 0.14) 0%, rgba(255, 196, 120, 0) 70%),
+    radial-gradient(61.64% 109.58% at 50% 54.49%, #2c3577 0%, #222a64 25%, #19204f 50%, #10153a 75%, #080b22 100%);
+}
+
+/* Raised like the Halloween sheet, for the same reason: its field is near-black, so at the plain tile's
+   0.03 the trees and reindeer would not read. */
+html[data-campaign-theme='holidays'] body::before {
+  background-image: url('../images/background/DCL_LogoPattern_Holidays.png');
+  opacity: 0.1;
+}
+
+/* A solid label that changes colour like the bulbs hanging under it, rather than a clipped gradient: at
+   this size any pattern inside the glyphs turns to noise. The gradient is cleared so it does not paint
+   behind the now coloured text. */
+html[data-campaign-theme='holidays'] .campaign-tab-animation {
+  background-image: none;
+  color: #ff4d5e;
+  filter: drop-shadow(0 0 6px rgba(255, 59, 79, 0.75));
+  animation: holiday-glow 5s ease-in-out infinite;
+}
+
+/* The glow is a static filter and stays: it is not motion. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-campaign-theme='holidays'] .campaign-tab-animation {
+    animation: none;
+  }
+}
+
+/* A string-light bulb changing colour: red, then green, each held long enough to read before it fades
+   over. The glow moves with the colour, so the haze never sits a different hue from the letters. */
+@keyframes holiday-glow {
+  0%,
+  40%,
+  100% {
+    color: #ff4d5e;
+    filter: drop-shadow(0 0 6px rgba(255, 59, 79, 0.75));
+  }
+  50%,
+  90% {
+    color: #3ddc84;
+    filter: drop-shadow(0 0 6px rgba(54, 217, 122, 0.75));
+  }
+}

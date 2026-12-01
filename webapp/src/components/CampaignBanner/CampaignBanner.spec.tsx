@@ -1,3 +1,4 @@
+import { screen } from '@testing-library/react'
 import { ContentfulLocale } from '@dcl/schemas'
 import { RootState } from '../../modules/reducer'
 import { renderWithProviders } from '../../utils/test'
@@ -59,5 +60,34 @@ describe('when the artwork is as wide as a desktop window', () => {
 describe('when the campaign has not loaded yet', () => {
   it('should frame the banner, which is the treatment that never stretches artwork it has not measured', () => {
     expect(renderBanner()).toHaveClass('framed')
+  })
+})
+
+describe('when the running theme ships its own event', () => {
+  let preloadedState: Partial<RootState>
+
+  beforeEach(() => {
+    preloadedState = {
+      ...campaignWithArtworkOfWidth(1920),
+      features: {
+        data: {
+          marketplace: {
+            name: 'marketplace',
+            flags: { 'marketplace-campaign-browser': true },
+            variants: {
+              'marketplace-campaign-browser': { name: 'holidays', enabled: true, payload: { type: 'string', value: 'holidays' } }
+            }
+          }
+        },
+        hasLoadedInitialFlags: true,
+        loading: [],
+        error: null
+      }
+    } as unknown as Partial<RootState>
+  })
+
+  it('should show the event banner in place of the one the CMS holds for the slot', () => {
+    renderWithProviders(<CampaignBanner id={BANNER_ID} />, { preloadedState })
+    expect(screen.getByTestId('campaign-art-banner')).toBeInTheDocument()
   })
 })

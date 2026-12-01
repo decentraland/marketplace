@@ -149,7 +149,7 @@ const ItemDetail = ({ item, isSocialEmotesEnabled }: Props) => {
                 />
               )}
               {item.utility && <UtilityBadge />}
-              <CampaignBadge contract={item.contractAddress} />
+              <CampaignBadge contract={item.contractAddress} itemId={item.itemId} />
             </div>
           </div>
 

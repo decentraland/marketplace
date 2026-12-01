@@ -113,7 +113,7 @@ const EmoteDetail = ({ nft, isSocialEmotesEnabled }: Props) => {
                 />
               )}
               {nft.utility ? <UtilityBadge /> : null}
-              <CampaignBadge contract={nft.contractAddress} />
+              <CampaignBadge contract={nft.contractAddress} itemId={nft.itemId} />
               {emote.hasSound && <IconBadge icon="sound" text={t('emote.sound')} href={emoteSoundHref} />}
               {emote.hasGeometry && <IconBadge icon="props" text={t('emote.props')} href={emoteGeometryHref} />}
               {isSocialEmote && <IconBadge icon="social" text={t('emote.social')} href={emoteSocialHref} />}

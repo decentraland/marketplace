@@ -30,6 +30,7 @@ import { ProtectedRoute } from '../ProtectedRoute'
 import { SellPage } from '../SellPage'
 import { SettingsPage } from '../SettingsPage'
 import { SignInPage } from '../SignInPage'
+import Snowfall from '../Snowfall'
 import { SuccessPage } from '../SuccessPage'
 import { TransferPage } from '../TransferPage'
 import { useCampaignThemeAttribute } from './hooks'
@@ -102,6 +103,12 @@ const Routes = ({ inMaintenance, campaignTheme, onLocationChanged }: Props) => {
         <Redirect to={locations.root()} />
       </Switch>
       {APP_ID ? <EnhancedIntercom appId={APP_ID} settings={{ alignment: 'right' }} /> : null}
+      {campaignTheme === 'holidays' ? (
+        <>
+          <Snowfall depth="back" />
+          <Snowfall depth="front" />
+        </>
+      ) : null}
     </>
   )
 }

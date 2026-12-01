@@ -24,7 +24,8 @@ import { REGISTRAR_ADDRESS } from '../ens/sagas'
 import { ENS } from '../ens/types'
 import { getData as getEventData } from '../event/selectors'
 import { fetchFavoritedItemsRequest } from '../favorites/actions'
-import { getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
+import { campaignThemeEvent, ThemeEvent } from '../features/campaignEvent'
+import { getCampaignThemeEvent, getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
 import { buyItemCrossChainSuccess, buyItemSuccess, fetchItemsRequest, fetchTrendingItemsRequest } from '../item/actions'
 import { ItemBrowseOptions } from '../item/types'
 import { NFT } from '../nft/types'
@@ -1122,6 +1123,66 @@ describe('when handling the browse action', () => {
             .then(() => {
               expect(pushMock).toHaveBeenCalledWith(buildBrowseURL(pathname, expectedBrowseOptions))
             })
+        })
+      })
+    })
+
+    describe('and the running theme ships its own event', () => {
+      let event: ThemeEvent
+
+      beforeEach(() => {
+        event = campaignThemeEvent('holidays') as ThemeEvent
+        eventContracts = { [campaignTag ?? '']: contracts }
+        newBrowseOptions = {
+          ...newBrowseOptions,
+          contracts: []
+        }
+        expectedBrowseOptions = {
+          ...browseOptions,
+          ...newBrowseOptions
+        }
+      })
+
+      it("should fetch the event's own items, leaving the CMS campaign's tag and items aside", () => {
+        return expectSaga(routingSaga)
+          .provide([
+            [call(getNewBrowseOptions, newBrowseOptions), expectedBrowseOptions],
+            [getContext('history'), { location: { pathname }, push: pushMock }],
+            [select(getMainTag), campaignTag],
+            [select(getEventData), eventContracts],
+            [select(getCampaignThemeEvent), event],
+            [call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined }), Promise.resolve()]
+          ])
+          .call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined })
+          .dispatch(browse(newBrowseOptions))
+          .run({ silenceTimeout: true })
+      })
+
+      describe('and the URL still carries a collection from an older link', () => {
+        beforeEach(() => {
+          newBrowseOptions = {
+            ...newBrowseOptions,
+            contracts: ['0xabc0000000000000000000000000000000000001']
+          }
+          expectedBrowseOptions = {
+            ...browseOptions,
+            ...newBrowseOptions
+          }
+        })
+
+        it('should still fetch the whole event rather than that one collection', () => {
+          return expectSaga(routingSaga)
+            .provide([
+              [call(getNewBrowseOptions, newBrowseOptions), expectedBrowseOptions],
+              [getContext('history'), { location: { pathname }, push: pushMock }],
+              [select(getMainTag), campaignTag],
+              [select(getEventData), eventContracts],
+              [select(getCampaignThemeEvent), event],
+              [call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined }), Promise.resolve()]
+            ])
+            .call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined })
+            .dispatch(browse(newBrowseOptions))
+            .run({ silenceTimeout: true })
         })
       })
     })
