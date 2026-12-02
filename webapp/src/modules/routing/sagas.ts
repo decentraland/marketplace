@@ -23,7 +23,7 @@ import {
   ClaimNameWithCreditsSuccessAction
 } from '../ens/actions'
 import { REGISTRAR_ADDRESS } from '../ens/sagas'
-import { getData as getEventsData } from '../event/selectors'
+import { getData as getEventsData, getThemeEventItems } from '../event/selectors'
 import { fetchFavoritedItemsRequest } from '../favorites/actions'
 import { getCampaignThemeEvent, getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
 import {
@@ -132,7 +132,8 @@ export function* handleBrowse(action: BrowseAction) {
     if (themeEvent) {
       // An event the theme ships is the whole selection. A collection left in the URL by an older link would
       // otherwise narrow it to that one collection the first time a filter changes.
-      campaignSelection = { ids: themeEvent.items, contracts: undefined }
+      const themeEventItems = (yield select(getThemeEventItems)) as ReturnType<typeof getThemeEventItems>
+      campaignSelection = { ids: themeEventItems, contracts: undefined }
     } else if (options.contracts && options.contracts.length > 0) {
       campaignSelection = { contracts: options.contracts }
     } else {

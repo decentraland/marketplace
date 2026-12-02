@@ -15,6 +15,10 @@ describe('when looking up the event a theme ships', () => {
     it('should name each item once, since a duplicate would cost a slot in the catalogue request', () => {
       expect(new Set(event?.items).size).toBe(event?.items.length)
     })
+
+    it('should also take in the collections creators tag jollydays', () => {
+      expect(event?.tags).toEqual(['jollydays'])
+    })
   })
 
   describe('and the theme ships none', () => {
@@ -66,6 +70,14 @@ describe('when checking whether an item belongs to an event', () => {
   describe('and the event names another item of the same collection', () => {
     it('should not match it', () => {
       expect(isInThemeEvent(event, '0xabc0000000000000000000000000000000000001', '3')).toBe(false)
+    })
+  })
+
+  describe('and its collection was tagged into the event', () => {
+    it('should match any item of it, whatever the casing of the contract', () => {
+      expect(isInThemeEvent(event, '0xdef0000000000000000000000000000000000002', '5', ['0xDEF0000000000000000000000000000000000002'])).toBe(
+        true
+      )
     })
   })
 })

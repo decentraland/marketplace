@@ -11,8 +11,10 @@ type ArtLocale = 'en' | 'es' | 'zh'
 export type ThemeEvent = {
   /** Translation key for the event's name: its tab, and its badge on an item's page. */
   labelKey: string
+  /** Builder tags creators put on their own collections to join the event, on top of `items`. */
+  tags: string[]
   /**
-   * Every item in the event, as `<contract>-<itemId>` with a lowercased contract. Whole collections are
+   * Every item the event names itself, as `<contract>-<itemId>` with a lowercased contract. Whole collections are
    * listed item by item because the catalogue intersects `id` with `contractAddress` rather than unioning
    * them, so an event cannot ask for both at once.
    */
@@ -30,6 +32,7 @@ export type ThemeEvent = {
 const THEME_EVENTS: Partial<Record<CampaignTheme, ThemeEvent>> = {
   holidays: {
     labelKey: 'campaign.holidays.tab',
+    tags: ['jollydays'],
     items: [
       // Santa's Helper Collection
       '0xff520a78567d6c8c604fbf55a00e2660f08abc65-0',
@@ -91,7 +94,8 @@ export function themeEventImages(event: ThemeEvent, locale: string): { desktop: 
   return event.banner.images[isArtLocale(locale) ? locale : 'en']
 }
 
-/** Whether an item belongs to the event. */
-export function isInThemeEvent(event: ThemeEvent, contract: string, itemId: string): boolean {
-  return event.items.includes(`${contract.toLowerCase()}-${itemId}`)
+/** Whether an item belongs to the event, by name or through a collection tagged into it. */
+export function isInThemeEvent(event: ThemeEvent, contract: string, itemId: string, taggedContracts: string[] = []): boolean {
+  const address = contract.toLowerCase()
+  return event.items.includes(`${address}-${itemId}`) || taggedContracts.some(tagged => tagged.toLowerCase() === address)
 }

@@ -12,3 +12,15 @@ export const fetchEventFailure = (error: string) => action(FETCH_EVENT_FAILURE, 
 export type FetchEventRequestAction = ReturnType<typeof fetchEventRequest>
 export type FetchEventSuccessAction = ReturnType<typeof fetchEventSuccess>
 export type FetchEventFailureAction = ReturnType<typeof fetchEventFailure>
+
+export const FETCH_TAGGED_ITEMS_REQUEST = '[Request] Fetch tagged items'
+export const FETCH_TAGGED_ITEMS_SUCCESS = '[Success] Fetch tagged items'
+export const FETCH_TAGGED_ITEMS_FAILURE = '[Failure] Fetch tagged items'
+
+export const fetchTaggedItemsRequest = (tags: string[]) => action(FETCH_TAGGED_ITEMS_REQUEST, { tags })
+export const fetchTaggedItemsSuccess = (tags: string[], itemIds: string[]) => action(FETCH_TAGGED_ITEMS_SUCCESS, { tags, itemIds })
+export const fetchTaggedItemsFailure = (tags: string[], error: string) => action(FETCH_TAGGED_ITEMS_FAILURE, { tags, error })
+
+export type FetchTaggedItemsRequestAction = ReturnType<typeof fetchTaggedItemsRequest>
+export type FetchTaggedItemsSuccessAction = ReturnType<typeof fetchTaggedItemsSuccess>
+export type FetchTaggedItemsFailureAction = ReturnType<typeof fetchTaggedItemsFailure>
