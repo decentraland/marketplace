@@ -97,7 +97,6 @@ describe('when reducing the failure action of fetching the items of tagged colle
     expect(eventReducer({ ...INITIAL_STATE, loading: loadingReducer([], requestAction) }, failureAction)).toEqual({
       ...INITIAL_STATE,
       loading: [],
-      error: anErrorMessage,
       taggedItems: { jollydays: [] }
     })
   })

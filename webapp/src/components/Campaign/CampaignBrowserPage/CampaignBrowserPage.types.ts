@@ -24,5 +24,6 @@ export type Props = {
   themeEventItems: string[]
   /** The tagged collections have been looked up (or the event takes none), so `themeEventItems` is complete. */
   isThemeEventSettled: boolean
+  isFetchingTaggedItems: boolean
   onFetchTaggedItems: ActionFunction<typeof fetchTaggedItemsRequest>
 }

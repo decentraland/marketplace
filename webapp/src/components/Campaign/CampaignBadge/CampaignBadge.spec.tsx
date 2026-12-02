@@ -78,6 +78,11 @@ describe('when the running theme ships its own event', () => {
       renderBadge()
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
     })
+
+    it('should not ask the builder, since no badge could show', () => {
+      renderBadge()
+      expect(builderAPI.fetchAddressesByTag).not.toHaveBeenCalled()
+    })
   })
 })
 

@@ -1,5 +1,6 @@
 import { call } from 'redux-saga/effects'
 import { expectSaga } from 'redux-saga-test-plan'
+import { ItemSortBy } from '@dcl/schemas'
 import { builderAPI } from '../vendor/decentraland/builder/api'
 import {
   fetchEventFailure,
@@ -9,7 +10,7 @@ import {
   fetchTaggedItemsRequest,
   fetchTaggedItemsSuccess
 } from './actions'
-import { eventSaga, itemAPI } from './sagas'
+import { eventSaga, itemAPI, MAX_TAGGED_ITEMS } from './sagas'
 
 const anError = new Error('An error occured')
 
@@ -43,15 +44,16 @@ describe('when handling the request for the items of tagged collections', () => 
   const page = (ids: string[], total: number) => ({ data: ids.map(id => ({ id })), total })
 
   describe('and the builder lists collections under the tags', () => {
-    it('should fetch every item of those collections, page by page', () => {
-      const contractAddresses = ['0xabc', '0xdef']
+    it('should take the newest items of those collections in one request', () => {
       return expectSaga(eventSaga)
         .provide([
           [call([builderAPI, 'fetchAddressesByTag'], tags), ['0xABC', '0xdef']],
-          [call([itemAPI, 'get'], { contractAddresses, first: 1000, skip: 0 }), page(['0xabc-0', '0xabc-1'], 1001)],
-          [call([itemAPI, 'get'], { contractAddresses, first: 1000, skip: 1000 }), page(['0xdef-0'], 1001)]
+          [
+            call([itemAPI, 'get'], { contractAddresses: ['0xabc', '0xdef'], first: MAX_TAGGED_ITEMS, sortBy: ItemSortBy.NEWEST }),
+            page(['0xdef-0', '0xabc-1', '0xabc-0'], 3)
+          ]
         ])
-        .put(fetchTaggedItemsSuccess(tags, ['0xabc-0', '0xabc-1', '0xdef-0']))
+        .put(fetchTaggedItemsSuccess(tags, ['0xdef-0', '0xabc-1', '0xabc-0']))
         .dispatch(fetchTaggedItemsRequest(tags))
         .run({ silenceTimeout: true })
     })

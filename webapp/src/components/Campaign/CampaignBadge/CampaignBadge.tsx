@@ -47,7 +47,7 @@ const CampaignBadge = ({ contract, itemId, isCampaignBrowserEnabled, campaignTag
 
   useEffect(() => {
     setThemeTaggedContracts([])
-    if (!themeEvent || isNamedInThemeEvent || themeEvent.tags.length === 0) return
+    if (!themeEvent || !itemId || isNamedInThemeEvent || themeEvent.tags.length === 0) return
     let cancelled = false
     void (async () => {
       try {
@@ -60,7 +60,7 @@ const CampaignBadge = ({ contract, itemId, isCampaignBrowserEnabled, campaignTag
     return () => {
       cancelled = true
     }
-  }, [themeEvent, isNamedInThemeEvent])
+  }, [themeEvent, itemId, isNamedInThemeEvent])
 
   if (themeEvent) {
     return itemId && isInThemeEvent(themeEvent, contract, itemId, themeTaggedContracts) ? (

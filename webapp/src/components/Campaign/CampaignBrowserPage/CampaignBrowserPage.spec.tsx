@@ -31,6 +31,7 @@ const baseProps = (): Props => ({
   themeEvent: null,
   themeEventItems: [],
   isThemeEventSettled: true,
+  isFetchingTaggedItems: false,
   onFetchTaggedItems: jest.fn()
 })
 
@@ -75,6 +76,17 @@ describe('when the running theme ships its own event', () => {
     it('should hold the grid until they are, so it does not open on a partial list', () => {
       render(<CampaignBrowserPage {...props} />)
       expect(screen.queryByTestId('asset-browse')).not.toBeInTheDocument()
+    })
+
+    describe('and a lookup is already running', () => {
+      beforeEach(() => {
+        props = { ...props, isFetchingTaggedItems: true }
+      })
+
+      it('should not start another one', () => {
+        render(<CampaignBrowserPage {...props} />)
+        expect(props.onFetchTaggedItems).not.toHaveBeenCalled()
+      })
     })
   })
 })

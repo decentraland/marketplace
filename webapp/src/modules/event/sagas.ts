@@ -1,5 +1,5 @@
 import { call, takeEvery, put } from '@redux-saga/core/effects'
-import { Item } from '@dcl/schemas'
+import { Item, ItemSortBy } from '@dcl/schemas'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { isErrorWithMessage } from '../../lib/error'
 import { MARKETPLACE_SERVER_URL } from '../vendor/decentraland'
@@ -18,7 +18,9 @@ import {
   FETCH_TAGGED_ITEMS_REQUEST
 } from './actions'
 
-const TAGGED_ITEMS_PAGE_SIZE = 1000
+// Each item becomes an `id=` param of the catalogue GET, which answers 414 past ~16 KB (~320 ids). Anyone can tag a
+// collection, so the tagged share is capped, newest first, leaving room for the event's own items and filters.
+export const MAX_TAGGED_ITEMS = 200
 
 export const itemAPI = new ItemAPI(MARKETPLACE_SERVER_URL, { retries: retryParams.attempts, retryDelay: retryParams.delay })
 
@@ -50,18 +52,14 @@ export function* handleFetchTaggedItemsRequest(action: FetchTaggedItemsRequestAc
     const addresses = (yield call([builderAPI, builderAPI.fetchAddressesByTag], tags)) as Awaited<
       ReturnType<typeof builderAPI.fetchAddressesByTag>
     >
-    const itemIds: string[] = []
+    let itemIds: string[] = []
     if (addresses.length > 0) {
       const contractAddresses = addresses.map(address => address.toLowerCase())
-      let skip = 0
-      let total = 0
-      do {
-        const page = (yield call([itemAPI, 'get'], { contractAddresses, first: TAGGED_ITEMS_PAGE_SIZE, skip })) as ItemResponse
-        itemIds.push(...page.data.map((item: Item) => item.id))
-        total = page.total
-        skip += TAGGED_ITEMS_PAGE_SIZE
-        if (page.data.length === 0) break
-      } while (skip < total)
+      const page = (yield call([itemAPI, 'get'], { contractAddresses, first: MAX_TAGGED_ITEMS, sortBy: ItemSortBy.NEWEST })) as ItemResponse
+      itemIds = page.data.map((item: Item) => item.id)
+      if (page.total > itemIds.length) {
+        console.warn(`Tags ${tags.join(',')} hold ${page.total} items; the event takes the newest ${itemIds.length}`)
+      }
     }
 
     yield put(fetchTaggedItemsSuccess(tags, itemIds))

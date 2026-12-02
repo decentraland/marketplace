@@ -29,6 +29,7 @@ const CampaignBrowserPage = (props: Props) => {
     themeEvent,
     themeEventItems,
     isThemeEventSettled,
+    isFetchingTaggedItems,
     onFetchTaggedItems
   } = props
   const vendor = isVendor(props.vendor) ? props.vendor : VendorName.DECENTRALAND
@@ -43,10 +44,10 @@ const CampaignBrowserPage = (props: Props) => {
   }, [onFetchEventContracts, themeEvent, campaignTag, isFetchingEvent, contracts])
 
   useEffect(() => {
-    if (themeEvent && !isThemeEventSettled) {
+    if (themeEvent && !isThemeEventSettled && !isFetchingTaggedItems) {
       onFetchTaggedItems(themeEvent.tags)
     }
-  }, [onFetchTaggedItems, themeEvent, isThemeEventSettled])
+  }, [onFetchTaggedItems, themeEvent, isThemeEventSettled, isFetchingTaggedItems])
 
   const activeTab = NavigationTab.CAMPAIGN_BROWSER
   // When there are no contracts for the campaign, use the zero address which will end up showing no items

@@ -76,13 +76,13 @@ export function eventReducer(state = INITIAL_STATE, action: EventReducerAction):
       }
     }
     case FETCH_TAGGED_ITEMS_FAILURE: {
-      const { tags, error } = action.payload
+      const { tags } = action.payload
       // Settled as empty so the event still opens with the items it names itself rather than waiting forever.
+      // The shared `error` belongs to the CMS campaign lookup, which nothing here would clear again.
       return {
         ...state,
         loading: loadingReducer(state.loading, action),
-        taggedItems: { ...state.taggedItems, [taggedItemsKey(tags)]: [] },
-        error
+        taggedItems: { ...state.taggedItems, [taggedItemsKey(tags)]: [] }
       }
     }
     default:

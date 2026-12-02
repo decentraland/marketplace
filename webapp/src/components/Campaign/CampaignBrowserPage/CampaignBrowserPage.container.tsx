@@ -2,7 +2,13 @@ import React, { useCallback } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 import { getAdditionalTags, getItemIds, getMainTag } from 'decentraland-dapps/dist/modules/campaign/selectors'
 import { fetchEventRequest, fetchTaggedItemsRequest } from '../../../modules/event/actions'
-import { getData as getContracts, getThemeEventItems, isFetchingEvent, isThemeEventSettled } from '../../../modules/event/selectors'
+import {
+  getData as getContracts,
+  getThemeEventItems,
+  isFetchingEvent,
+  isFetchingTaggedItems,
+  isThemeEventSettled
+} from '../../../modules/event/selectors'
 import { getCampaignThemeEvent, getIsCampaignBrowserEnabled } from '../../../modules/features/selectors'
 import { useGetBrowseOptions } from '../../../modules/routing/hooks'
 import CampaignBrowserPage from './CampaignBrowserPage'
@@ -19,6 +25,7 @@ export const CampaignBrowserPageContainer: React.FC = () => {
   const themeEvent = useSelector(getCampaignThemeEvent)
   const themeEventItems = useSelector(getThemeEventItems)
   const themeEventSettled = useSelector(isThemeEventSettled)
+  const fetchingTaggedItems = useSelector(isFetchingTaggedItems)
 
   const handleOnFetchEventContracts: ActionFunction<typeof fetchEventRequest> = useCallback(
     (eventTag, additionalSearchTags = []) => dispatch(fetchEventRequest(eventTag, additionalSearchTags)),
@@ -45,6 +52,7 @@ export const CampaignBrowserPageContainer: React.FC = () => {
       themeEvent={themeEvent}
       themeEventItems={themeEventItems}
       isThemeEventSettled={themeEventSettled}
+      isFetchingTaggedItems={fetchingTaggedItems}
       onFetchTaggedItems={handleOnFetchTaggedItems}
     />
   )
