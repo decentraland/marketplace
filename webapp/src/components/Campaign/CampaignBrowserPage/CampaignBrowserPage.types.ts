@@ -1,5 +1,5 @@
 import { AssetType } from '../../../modules/asset/types'
-import { fetchEventRequest } from '../../../modules/event/actions'
+import { fetchEventRequest, fetchTaggedItemsRequest } from '../../../modules/event/actions'
 import { ThemeEvent } from '../../../modules/features/campaignEvent'
 import { Section } from '../../../modules/vendor/routing/types'
 import { VendorName } from '../../../modules/vendor/types'
@@ -20,4 +20,10 @@ export type Props = {
   isFetchingEvent?: boolean
   /** The event the running theme ships in the bundle. While there is one, the CMS campaign is ignored. */
   themeEvent: ThemeEvent | null
+  /** The theme event's items, its own plus those of the collections tagged into it. */
+  themeEventItems: string[]
+  /** The tagged collections have been looked up (or the event takes none), so `themeEventItems` is complete. */
+  isThemeEventSettled: boolean
+  isFetchingTaggedItems: boolean
+  onFetchTaggedItems: ActionFunction<typeof fetchTaggedItemsRequest>
 }

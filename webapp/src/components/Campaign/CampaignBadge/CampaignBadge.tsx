@@ -41,9 +41,29 @@ const CampaignBadge = ({ contract, itemId, isCampaignBrowserEnabled, campaignTag
     })()
   }, [contract, isCampaignBrowserEnabled, campaignTag, themeEvent])
 
-  // A bundled event names its items one by one, so membership is known here without asking the builder.
+  // Kept apart from `contracts`, which would narrow the badge's link to the tagged collections alone.
+  const [themeTaggedContracts, setThemeTaggedContracts] = useState<string[]>([])
+  const isNamedInThemeEvent = Boolean(themeEvent && itemId && isInThemeEvent(themeEvent, contract, itemId))
+
+  useEffect(() => {
+    setThemeTaggedContracts([])
+    if (!themeEvent || !itemId || isNamedInThemeEvent || themeEvent.tags.length === 0) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const addresses = await builderAPI.fetchAddressesByTag(themeEvent.tags)
+        if (!cancelled) setThemeTaggedContracts(addresses)
+      } catch (error) {
+        console.error(error)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [themeEvent, itemId, isNamedInThemeEvent])
+
   if (themeEvent) {
-    return itemId && isInThemeEvent(themeEvent, contract, itemId) ? (
+    return itemId && isInThemeEvent(themeEvent, contract, itemId, themeTaggedContracts) ? (
       <IconBadge text={t(themeEvent.labelKey)} icon="sparkles" href={href} />
     ) : null
   }

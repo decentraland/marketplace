@@ -26,18 +26,28 @@ const CampaignBrowserPage = (props: Props) => {
     additionalCampaignTags,
     isCampaignBrowserEnabled,
     isFetchingEvent,
-    themeEvent
+    themeEvent,
+    themeEventItems,
+    isThemeEventSettled,
+    isFetchingTaggedItems,
+    onFetchTaggedItems
   } = props
   const vendor = isVendor(props.vendor) ? props.vendor : VendorName.DECENTRALAND
 
   // Still fetched when the campaign names its items: the tag may also resolve collections, and the page has
   // to settle either way before it can tell "nothing tagged" from "not asked yet".
-  // Not for an event the theme ships, which names its items outright and has no tag to resolve.
+  // Not for an event the theme ships, which resolves its own tags into items below.
   useEffect(() => {
     if (!themeEvent && campaignTag && !isFetchingEvent && Object.values(contracts).length === 0) {
       onFetchEventContracts(campaignTag, additionalCampaignTags ?? [])
     }
   }, [onFetchEventContracts, themeEvent, campaignTag, isFetchingEvent, contracts])
+
+  useEffect(() => {
+    if (themeEvent && !isThemeEventSettled && !isFetchingTaggedItems) {
+      onFetchTaggedItems(themeEvent.tags)
+    }
+  }, [onFetchTaggedItems, themeEvent, isThemeEventSettled, isFetchingTaggedItems])
 
   const activeTab = NavigationTab.CAMPAIGN_BROWSER
   // When there are no contracts for the campaign, use the zero address which will end up showing no items
@@ -50,8 +60,8 @@ const CampaignBrowserPage = (props: Props) => {
   // Without this the page renders its empty state for a campaign that selects only by item, because the
   // guard below used to ask for tagged COLLECTIONS and a curated event has none.
   const hasSomethingToShow = namesItems || Object.values(contracts).length > 0
-  const isReady = Boolean(themeEvent) || (hasSomethingToShow && !isLoadingCampaign && !isFetchingEvent && Boolean(campaignTag))
-  const selection = themeEvent ? { ids: themeEvent.items } : namesItems ? { ids: campaignItemIds } : { contracts: campaignContracts }
+  const isReady = themeEvent ? isThemeEventSettled : hasSomethingToShow && !isLoadingCampaign && !isFetchingEvent && Boolean(campaignTag)
+  const selection = themeEvent ? { ids: themeEventItems } : namesItems ? { ids: campaignItemIds } : { contracts: campaignContracts }
 
   return isCampaignBrowserEnabled ? (
     <PageLayout activeTab={activeTab}>

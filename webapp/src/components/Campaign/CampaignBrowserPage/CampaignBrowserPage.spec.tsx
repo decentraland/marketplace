@@ -28,7 +28,11 @@ const baseProps = (): Props => ({
   campaignItemIds: ['0xdef0000000000000000000000000000000000002-0'],
   additionalCampaignTags: [],
   isFetchingEvent: false,
-  themeEvent: null
+  themeEvent: null,
+  themeEventItems: [],
+  isThemeEventSettled: true,
+  isFetchingTaggedItems: false,
+  onFetchTaggedItems: jest.fn()
 })
 
 afterEach(() => {
@@ -37,20 +41,53 @@ afterEach(() => {
 
 describe('when the running theme ships its own event', () => {
   let event: ThemeEvent
+  let eventItems: string[]
 
   beforeEach(() => {
     event = campaignThemeEvent('holidays') as ThemeEvent
-    props = { ...baseProps(), themeEvent: event }
+    eventItems = [...event.items, '0x331d9824e1fca875aba4ae0fd65ae41e1ad2ab2a-0']
+    props = { ...baseProps(), themeEvent: event, themeEventItems: eventItems }
   })
 
-  it("should browse the event's own items rather than the CMS campaign's", () => {
-    render(<CampaignBrowserPage {...props} />)
-    expect(screen.getByTestId('asset-browse')).toHaveAttribute('data-ids', event.items.join(','))
+  describe('and its tagged collections have been looked up', () => {
+    it("should browse the event's items, tagged ones included, rather than the CMS campaign's", () => {
+      render(<CampaignBrowserPage {...props} />)
+      expect(screen.getByTestId('asset-browse')).toHaveAttribute('data-ids', eventItems.join(','))
+    })
+
+    it('should not resolve any tag again', () => {
+      render(<CampaignBrowserPage {...props} />)
+      expect(props.onFetchEventContracts).not.toHaveBeenCalled()
+      expect(props.onFetchTaggedItems).not.toHaveBeenCalled()
+    })
   })
 
-  it('should not resolve the CMS tag into collections', () => {
-    render(<CampaignBrowserPage {...props} />)
-    expect(props.onFetchEventContracts).not.toHaveBeenCalled()
+  describe('and its tagged collections have not been looked up yet', () => {
+    beforeEach(() => {
+      props = { ...props, isThemeEventSettled: false }
+    })
+
+    it("should look up the event's own tags, not the CMS one", () => {
+      render(<CampaignBrowserPage {...props} />)
+      expect(props.onFetchTaggedItems).toHaveBeenCalledWith(['jollydays'])
+      expect(props.onFetchEventContracts).not.toHaveBeenCalled()
+    })
+
+    it('should hold the grid until they are, so it does not open on a partial list', () => {
+      render(<CampaignBrowserPage {...props} />)
+      expect(screen.queryByTestId('asset-browse')).not.toBeInTheDocument()
+    })
+
+    describe('and a lookup is already running', () => {
+      beforeEach(() => {
+        props = { ...props, isFetchingTaggedItems: true }
+      })
+
+      it('should not start another one', () => {
+        render(<CampaignBrowserPage {...props} />)
+        expect(props.onFetchTaggedItems).not.toHaveBeenCalled()
+      })
+    })
   })
 })
 

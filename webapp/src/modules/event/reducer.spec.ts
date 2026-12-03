@@ -1,5 +1,12 @@
 import { loadingReducer } from 'decentraland-dapps/dist/modules/loading/reducer'
-import { fetchEventFailure, fetchEventRequest, fetchEventSuccess } from './actions'
+import {
+  fetchEventFailure,
+  fetchEventRequest,
+  fetchEventSuccess,
+  fetchTaggedItemsFailure,
+  fetchTaggedItemsRequest,
+  fetchTaggedItemsSuccess
+} from './actions'
 import { eventReducer, INITIAL_STATE } from './reducer'
 
 const anErrorMessage = 'An error'
@@ -65,6 +72,32 @@ describe('when reducing the successful action of fetching an event addresses by 
       ...INITIAL_STATE,
       loading: [],
       data: { ...initialState.data, [eventTag]: eventAddresses }
+    })
+  })
+})
+
+describe('when reducing the successful action of fetching the items of tagged collections', () => {
+  const requestAction = fetchTaggedItemsRequest(['JollyDays'])
+  const successAction = fetchTaggedItemsSuccess(['JollyDays'], ['0x1-0', '0x1-1'])
+
+  it('should keep the item ids under the lowercased tags and clear the loading state', () => {
+    expect(eventReducer({ ...INITIAL_STATE, loading: loadingReducer([], requestAction) }, successAction)).toEqual({
+      ...INITIAL_STATE,
+      loading: [],
+      taggedItems: { jollydays: ['0x1-0', '0x1-1'] }
+    })
+  })
+})
+
+describe('when reducing the failure action of fetching the items of tagged collections', () => {
+  const requestAction = fetchTaggedItemsRequest(['jollydays'])
+  const failureAction = fetchTaggedItemsFailure(['jollydays'], anErrorMessage)
+
+  it('should settle the tags with no items, so the event still opens with the ones it names', () => {
+    expect(eventReducer({ ...INITIAL_STATE, loading: loadingReducer([], requestAction) }, failureAction)).toEqual({
+      ...INITIAL_STATE,
+      loading: [],
+      taggedItems: { jollydays: [] }
     })
   })
 })

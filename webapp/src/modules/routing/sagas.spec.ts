@@ -22,7 +22,7 @@ import { AssetType } from '../asset/types'
 import { claimNameSuccess, claimNameTransactionSubmitted } from '../ens/actions'
 import { REGISTRAR_ADDRESS } from '../ens/sagas'
 import { ENS } from '../ens/types'
-import { getData as getEventData } from '../event/selectors'
+import { getData as getEventData, getThemeEventItems } from '../event/selectors'
 import { fetchFavoritedItemsRequest } from '../favorites/actions'
 import { campaignThemeEvent, ThemeEvent } from '../features/campaignEvent'
 import { getCampaignThemeEvent, getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
@@ -1129,9 +1129,11 @@ describe('when handling the browse action', () => {
 
     describe('and the running theme ships its own event', () => {
       let event: ThemeEvent
+      let eventItems: string[]
 
       beforeEach(() => {
         event = campaignThemeEvent('holidays') as ThemeEvent
+        eventItems = [...event.items, '0x331d9824e1fca875aba4ae0fd65ae41e1ad2ab2a-0']
         eventContracts = { [campaignTag ?? '']: contracts }
         newBrowseOptions = {
           ...newBrowseOptions,
@@ -1143,7 +1145,7 @@ describe('when handling the browse action', () => {
         }
       })
 
-      it("should fetch the event's own items, leaving the CMS campaign's tag and items aside", () => {
+      it("should fetch the event's items, tagged collections included, leaving the CMS campaign's tag and items aside", () => {
         return expectSaga(routingSaga)
           .provide([
             [call(getNewBrowseOptions, newBrowseOptions), expectedBrowseOptions],
@@ -1151,9 +1153,10 @@ describe('when handling the browse action', () => {
             [select(getMainTag), campaignTag],
             [select(getEventData), eventContracts],
             [select(getCampaignThemeEvent), event],
-            [call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined }), Promise.resolve()]
+            [select(getThemeEventItems), eventItems],
+            [call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: eventItems, contracts: undefined }), Promise.resolve()]
           ])
-          .call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined })
+          .call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: eventItems, contracts: undefined })
           .dispatch(browse(newBrowseOptions))
           .run({ silenceTimeout: true })
       })
@@ -1178,9 +1181,10 @@ describe('when handling the browse action', () => {
               [select(getMainTag), campaignTag],
               [select(getEventData), eventContracts],
               [select(getCampaignThemeEvent), event],
-              [call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined }), Promise.resolve()]
+              [select(getThemeEventItems), eventItems],
+              [call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: eventItems, contracts: undefined }), Promise.resolve()]
             ])
-            .call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: event.items, contracts: undefined })
+            .call(fetchAssetsFromRoute, { ...expectedBrowseOptions, ids: eventItems, contracts: undefined })
             .dispatch(browse(newBrowseOptions))
             .run({ silenceTimeout: true })
         })
