@@ -8,6 +8,7 @@ import { isOwnedBy } from '../../../modules/asset/utils'
 import { useGetCurrentOrder } from '../../../modules/order/hooks'
 import { locations } from '../../../modules/routing/locations'
 import { VendorFactory } from '../../../modules/vendor'
+import ListingAuthorizationGate from '../../ListingAuthorizationGate'
 import { BuyWithCryptoButton } from '../SaleActionBox/BuyNFTButtons/BuyWithCryptoButton'
 import { Props } from './Actions.types'
 import styles from './Actions.module.css'
@@ -33,6 +34,7 @@ const Actions = (props: Props) => {
       {order ? (
         isOwner && canSell ? (
           <>
+            <ListingAuthorizationGate order={order} isOwnListing />
             <Button as={Link} to={locations.sell(contractAddress, tokenId)} primary fluid>
               {t('asset_page.actions.update')}
             </Button>
@@ -42,7 +44,11 @@ const Actions = (props: Props) => {
           </>
         ) : !isOwner ? (
           <>
-            {!isStolen ? <BuyWithCryptoButton asset={nft} onClick={() => onBuyWithCrypto(order)} /> : null}
+            {!isStolen ? (
+              <ListingAuthorizationGate order={order}>
+                <BuyWithCryptoButton asset={nft} onClick={() => onBuyWithCrypto(order)} />
+              </ListingAuthorizationGate>
+            ) : null}
             {canBid ? (
               <Button as={Link} to={locations.bid(contractAddress, tokenId)} fluid>
                 {t('asset_page.actions.bid')}

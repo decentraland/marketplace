@@ -1762,6 +1762,11 @@
     "visitor": "This listing is no longer available. The seller needs to recreate it.",
     "update_listing": "Update listing"
   },
+  "listing_authorization": {
+    "modal_title": "Listing unavailable",
+    "visitor": "This listing can't be bought: the seller removed the Marketplace's permission to transfer this item.",
+    "owner": "Buyers can't purchase this listing because you removed the Marketplace's permission to transfer this item. Cancel it or create a new listing."
+  },
   "stolen_nft_warning": {
     "label": "STOLEN NFTS CAN'T BE BOUGHT",
     "cannot_be_bought": "This item was reported as stolen and cannot be bought."

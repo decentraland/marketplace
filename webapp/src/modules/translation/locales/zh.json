@@ -1726,6 +1726,11 @@
     "visitor": "此挂单已不可用。卖家需要重新创建。",
     "update_listing": "更新挂单"
   },
+  "listing_authorization": {
+    "modal_title": "挂单不可用",
+    "visitor": "此挂单无法购买：卖家已撤销市场转移此物品的权限。",
+    "owner": "买家无法购买此挂单，因为你已撤销市场转移此物品的权限。请取消挂单或创建新的挂单。"
+  },
   "stolen_nft_warning": {
     "label": "被盗的NFT无法购买",
     "cannot_be_bought": "此物品已被报告为被盗，无法购买。"

@@ -3,7 +3,8 @@ import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet'
 import { STOLEN_NFT_KEYS } from '../../../lib/stolenNfts'
 import { NFT } from '../../../modules/nft/types'
-import { useGetCurrentOrder } from '../../../modules/order/hooks'
+import { ListingAuthorizationStatus } from '../../../modules/order/authorization'
+import { useGetCurrentOrder, useListingAuthorization } from '../../../modules/order/hooks'
 import { VendorName } from '../../../modules/vendor'
 import { renderWithProviders } from '../../../utils/test'
 import Actions from './Actions'
@@ -11,6 +12,7 @@ import { Props } from './Actions.types'
 
 jest.mock('../../../modules/order/hooks')
 
+const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
 const mockedUseGetCurrentOrder: jest.MockedFunction<typeof useGetCurrentOrder> = useGetCurrentOrder as jest.MockedFunction<
   typeof useGetCurrentOrder
 >
@@ -63,6 +65,40 @@ describe('Actions Component', () => {
         const cancelButton = queryByText(t('asset_page.actions.cancel_sale'))
         expect(updateButton).toBeInTheDocument()
         expect(cancelButton).toBeInTheDocument()
+      })
+    })
+    describe('and the seller removed the marketplace permission to transfer it', () => {
+      beforeEach(() => {
+        mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.REVOKED)
+      })
+
+      afterEach(() => {
+        mockedUseListingAuthorization.mockReset()
+      })
+
+      describe('and a visitor is looking at it', () => {
+        beforeEach(() => {
+          nft.owner = '0xAnotherAddress'
+          wallet.address = address
+        })
+
+        it('should replace the buy button with the reason it cannot be bought', () => {
+          const { getByText, queryByText } = renderWithProviders(<Actions {...props} />)
+          expect(getByText(t('listing_authorization.visitor'))).toBeInTheDocument()
+          expect(queryByText(t('asset_page.actions.buy_with_mana'))).not.toBeInTheDocument()
+        })
+      })
+
+      describe('and the owner is looking at it', () => {
+        beforeEach(() => {
+          nft.owner = address
+          wallet.address = nft.owner
+        })
+
+        it('should tell the owner they removed the permission', () => {
+          const { getByText } = renderWithProviders(<Actions {...props} />)
+          expect(getByText(t('listing_authorization.owner'))).toBeInTheDocument()
+        })
       })
     })
     describe('and its not the owner', () => {

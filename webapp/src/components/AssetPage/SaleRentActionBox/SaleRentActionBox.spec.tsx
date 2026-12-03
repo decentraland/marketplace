@@ -3,6 +3,8 @@ import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet/types'
 import { STOLEN_NFT_KEYS } from '../../../lib/stolenNfts'
 import { NFT } from '../../../modules/nft/types'
+import { ListingAuthorizationStatus } from '../../../modules/order/authorization'
+import { useListingAuthorization } from '../../../modules/order/hooks'
 import { VendorName } from '../../../modules/vendor'
 import { renderWithProviders } from '../../../utils/test'
 import SaleRentActionBox from './SaleRentActionBox'
@@ -17,6 +19,9 @@ jest.mock('../SaleActionBox/BuyNFTButtons/BuyWithCryptoButton', () => ({
 jest.mock('../../BidButton', () => ({ __esModule: true, default: () => <div data-testid="bid-button" /> }))
 jest.mock('../../ListingPrice', () => ({ ListingPrice: () => <div /> }))
 jest.mock('./PeriodsDropdown', () => ({ PeriodsDropdown: () => <div data-testid="periods-dropdown" /> }))
+jest.mock('../../../modules/order/hooks', () => ({ useListingAuthorization: jest.fn() }))
+
+const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
 
 const [stolenChainId, stolenContractAddress, stolenTokenId] = STOLEN_NFT_KEYS.find(key => key.startsWith('1:'))!.split(':')
 
@@ -47,6 +52,40 @@ describe('SaleRentActionBox', () => {
       onRent: jest.fn(),
       onBuyWithCrypto: jest.fn()
     }
+  })
+
+  describe('when the seller removed the marketplace permission to transfer it', () => {
+    beforeEach(() => {
+      mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.REVOKED)
+    })
+
+    afterEach(() => {
+      mockedUseListingAuthorization.mockReset()
+    })
+
+    describe('and a visitor is looking at it', () => {
+      it('should replace the buy button with the reason it cannot be bought', () => {
+        const { getByText, queryByTestId } = renderWithProviders(<SaleRentActionBox {...props} />)
+        expect(getByText(t('listing_authorization.visitor'))).toBeInTheDocument()
+        expect(queryByTestId('buy-with-crypto-button')).not.toBeInTheDocument()
+      })
+
+      it('should still let the visitor make an offer', () => {
+        const { getByTestId } = renderWithProviders(<SaleRentActionBox {...props} />)
+        expect(getByTestId('bid-button')).toBeInTheDocument()
+      })
+    })
+
+    describe('and the owner is looking at it', () => {
+      beforeEach(() => {
+        props.wallet = { address: '0xowner' } as Wallet
+      })
+
+      it('should tell the owner they removed the permission', () => {
+        const { getByText } = renderWithProviders(<SaleRentActionBox {...props} />)
+        expect(getByText(t('listing_authorization.owner'))).toBeInTheDocument()
+      })
+    })
   })
 
   describe('when the nft was not reported as stolen', () => {

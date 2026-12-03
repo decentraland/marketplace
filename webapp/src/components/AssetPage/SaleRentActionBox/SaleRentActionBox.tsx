@@ -28,6 +28,7 @@ import { addressEquals, formatBalance } from '../../../modules/wallet/utils'
 import BidButton from '../../BidButton'
 import EstateUpgradeWarning from '../../EstateUpgradeWarning'
 import { LinkedProfile } from '../../LinkedProfile'
+import ListingAuthorizationGate from '../../ListingAuthorizationGate'
 import { ListingPrice } from '../../ListingPrice'
 import { Mana } from '../../Mana'
 import { ManaToFiat } from '../../ManaToFiat'
@@ -116,6 +117,8 @@ const SaleRentActionBox = ({
   return (
     <div className={styles.main}>
       <EstateUpgradeWarning nft={nft} isOwnListing={isOwner} listingCreatedAt={order?.createdAt} />
+      {/* A visitor gets the same warning from the buy button, which it replaces. */}
+      {isOwner ? <ListingAuthorizationGate order={order} isOwnListing /> : null}
       <StolenNFTWarning asset={nft} />
       {isRentalOpen && maxPriceOfPeriods && !isStolen ? (
         <div className={styles.viewSelector}>
@@ -255,7 +258,11 @@ const SaleRentActionBox = ({
                   </Button>
                 ) : null}
                 <div className={styles.saleButtons}>
-                  {order && !isEstateListingBroken && !isStolen ? <BuyWithCryptoButton asset={nft} onClick={onBuyWithCrypto} /> : null}
+                  {order && !isEstateListingBroken && !isStolen ? (
+                    <ListingAuthorizationGate order={order}>
+                      <BuyWithCryptoButton asset={nft} onClick={onBuyWithCrypto} />
+                    </ListingAuthorizationGate>
+                  ) : null}
                   {/*
                    * Making a new offer is independent of the seller's listing being
                    * broken by the EstateRegistry upgrade. A fresh bid is signed with the

@@ -1,10 +1,13 @@
 import React from 'react'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ChainId, NFTCategory, Network } from '@dcl/schemas'
+import { ChainId, NFTCategory, Network, Order } from '@dcl/schemas'
 import { CreditsResponse } from 'decentraland-dapps/dist/modules/credits/types'
+import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { ContractName, getContract } from 'decentraland-transactions'
 import { Asset, AssetType } from '../../../../modules/asset/types'
+import { ListingAuthorizationStatus, fetchListingAuthorization } from '../../../../modules/order/authorization'
+import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { renderWithProviders } from '../../../../utils/test'
 import BuyNFTButtons from './BuyNFTButtons'
 import { Props } from './BuyNFTButtons.types'
@@ -27,23 +30,47 @@ const ITEM = {
 // What the mocked provider hands the render callback. Mutable so a test can list the same item on a
 // different marketplace version; reset before each one.
 let mockProvidedAsset: Asset = ITEM
+let mockProvidedOrder: Order | null = null
 
 // Supplies the loaded asset the real provider would resolve, so the render callback under test runs
 // without the store and network machinery behind it.
 jest.mock('../../../AssetProvider', () => ({
-  AssetProvider: ({ children }: { children: (asset: Asset, order: null) => React.ReactNode }) => children(mockProvidedAsset, null)
+  AssetProvider: ({ children }: { children: (asset: Asset, order: Order | null) => React.ReactNode }) =>
+    children(mockProvidedAsset, mockProvidedOrder)
 }))
+
+// The on-chain read behind the seller's permission; each test states the answer it needs.
+jest.mock('../../../../modules/order/hooks', () => ({
+  useListingAuthorization: jest.fn()
+}))
+
+jest.mock('../../../../modules/order/authorization', () => ({
+  ...jest.requireActual<typeof import('../../../../modules/order/authorization')>('../../../../modules/order/authorization'),
+  fetchListingAuthorization: jest.fn()
+}))
+
+const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
+const mockedFetchListingAuthorization = fetchListingAuthorization as jest.MockedFunction<typeof fetchListingAuthorization>
+
+beforeEach(() => {
+  mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.UNKNOWN)
+})
 
 afterEach(() => {
   mockProvidedAsset = ITEM
+  mockProvidedOrder = null
+  mockedFetchListingAuthorization.mockReset()
 })
 
 jest.mock('./BuyWithCryptoButton', () => ({ BuyWithCryptoButton: () => <button>buy</button> }))
-jest.mock('./BuyWithCardButton', () => ({ BuyWithCardButton: () => <button>card</button> }))
+jest.mock('./BuyWithCardButton', () => ({
+  BuyWithCardButton: ({ onClick }: { onClick: () => void }) => <button onClick={onClick}>card</button>
+}))
 
 function renderButtons(url: string, overrides: Partial<Props> = {}) {
   const onBuyWithCrypto = jest.fn()
   const onUseCredits = jest.fn()
+  const onExecuteOrderWithCard = jest.fn()
   const props = {
     asset: ITEM,
     assetType: AssetType.ITEM,
@@ -52,7 +79,7 @@ function renderButtons(url: string, overrides: Partial<Props> = {}) {
     credits: null,
     isConnecting: false,
     onBuyWithCrypto,
-    onExecuteOrderWithCard: jest.fn(),
+    onExecuteOrderWithCard,
     onBuyItemWithCard: jest.fn(),
     onUseCredits,
     ...overrides
@@ -61,7 +88,7 @@ function renderButtons(url: string, overrides: Partial<Props> = {}) {
   const rendered = renderWithProviders(<BuyNFTButtons {...props} />, { initialEntries: [url] })
   // Re-renders the same component, which is what a dispatch sitting in the render body reacted to.
   const rerender = () => rendered.rerender(<BuyNFTButtons {...props} />)
-  return { onBuyWithCrypto, onUseCredits, rerender }
+  return { onBuyWithCrypto, onUseCredits, onExecuteOrderWithCard, rerender }
 }
 
 // A `buyWithCrypto=true` deep link opens the checkout on arrival. The call used to sit in the render
@@ -133,6 +160,185 @@ describe('when the listing settles on a marketplace version Transak knows', () =
 
   it('should offer the card', () => {
     expect(card).toBeInTheDocument()
+  })
+})
+
+describe('when the seller removed the marketplace permission to transfer the listed NFT', () => {
+  let onBuyWithCrypto: jest.Mock
+
+  beforeEach(async () => {
+    mockProvidedAsset = { ...ITEM, tokenId: '25' } as unknown as Asset
+    mockProvidedOrder = {
+      id: 'an-order',
+      chainId: ChainId.MATIC_MAINNET,
+      marketplaceAddress: '0xmarketplace',
+      owner: '0xseller',
+      contractAddress: '0xcollection',
+      tokenId: '25',
+      price: ITEM_PRICE
+    } as Order
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.REVOKED)
+    ;({ onBuyWithCrypto } = renderButtons('/?buyWithCrypto=true', { assetType: AssetType.NFT, tokenId: '25' }))
+    await screen.findByTestId('listing-authorization-warning')
+  })
+
+  it('should tell the buyer why the listing cannot be bought', () => {
+    expect(screen.getByTestId('listing-authorization-warning')).toHaveTextContent(t('listing_authorization.visitor'))
+  })
+
+  it('should not offer any way to pay', () => {
+    expect(screen.queryByText('buy')).not.toBeInTheDocument()
+  })
+
+  it('should not open the checkout from the deep link', () => {
+    expect(onBuyWithCrypto).not.toHaveBeenCalled()
+  })
+})
+
+describe('when a deep link asks for the checkout while the seller permission is still being read', () => {
+  let onBuyWithCrypto: jest.Mock
+  let rerender: () => void
+
+  beforeEach(async () => {
+    mockProvidedAsset = { ...ITEM, tokenId: '25' } as unknown as Asset
+    mockProvidedOrder = {
+      id: 'an-order',
+      chainId: ChainId.MATIC_MAINNET,
+      marketplaceAddress: '0xmarketplace',
+      owner: '0xseller',
+      contractAddress: '0xcollection',
+      tokenId: '25',
+      price: ITEM_PRICE
+    } as Order
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.CHECKING)
+    ;({ onBuyWithCrypto, rerender } = renderButtons('/?buyWithCrypto=true', { assetType: AssetType.NFT, tokenId: '25' }))
+    await screen.findByText('buy')
+  })
+
+  it('should wait instead of opening the checkout', () => {
+    expect(onBuyWithCrypto).not.toHaveBeenCalled()
+  })
+
+  describe('and the read finds the permission removed', () => {
+    beforeEach(async () => {
+      mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.REVOKED)
+      rerender()
+      await screen.findByTestId('listing-authorization-warning')
+    })
+
+    it('should never open the checkout', () => {
+      expect(onBuyWithCrypto).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('and the read finds the permission in place', () => {
+    beforeEach(async () => {
+      mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.AUTHORIZED)
+      rerender()
+      await waitFor(() => expect(onBuyWithCrypto).toHaveBeenCalled())
+    })
+
+    it('should open the checkout once', () => {
+      expect(onBuyWithCrypto).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('when the card is clicked before the seller permission was read', () => {
+  let onExecuteOrderWithCard: jest.Mock
+
+  beforeEach(() => {
+    mockProvidedAsset = { ...ITEM, tokenId: '25' } as unknown as Asset
+    mockProvidedOrder = {
+      id: 'an-order',
+      chainId: ChainId.MATIC_MAINNET,
+      marketplaceAddress: '0xmarketplace',
+      owner: '0xseller',
+      contractAddress: '0xcollection',
+      tokenId: '25',
+      price: ITEM_PRICE
+    } as Order
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.CHECKING)
+    ;({ onExecuteOrderWithCard } = renderButtons('/', { assetType: AssetType.NFT, tokenId: '25' }))
+  })
+
+  describe('and the read finds the permission removed', () => {
+    beforeEach(async () => {
+      mockedFetchListingAuthorization.mockResolvedValueOnce(ListingAuthorizationStatus.REVOKED)
+      await userEvent.click(await screen.findByText('card'))
+      // Settles the read the click started, so the assertion runs after the guard has made its decision.
+      await act(async () => {
+        await mockedFetchListingAuthorization.mock.results[0].value
+      })
+    })
+
+    it('should not send the buyer to the card checkout', () => {
+      expect(onExecuteOrderWithCard).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('and the read finds the permission in place', () => {
+    beforeEach(async () => {
+      mockedFetchListingAuthorization.mockResolvedValueOnce(ListingAuthorizationStatus.AUTHORIZED)
+      await userEvent.click(await screen.findByText('card'))
+    })
+
+    it('should send the buyer to the card checkout', async () => {
+      await waitFor(() => expect(onExecuteOrderWithCard).toHaveBeenCalledTimes(1))
+    })
+  })
+
+  describe('and it is clicked again while the read runs', () => {
+    beforeEach(async () => {
+      let settle: (status: ListingAuthorizationStatus) => void = () => undefined
+      mockedFetchListingAuthorization.mockReturnValueOnce(new Promise(resolve => (settle = resolve)))
+      const card = await screen.findByText('card')
+      await userEvent.click(card)
+      await userEvent.click(card)
+      await act(async () => {
+        settle(ListingAuthorizationStatus.AUTHORIZED)
+        await mockedFetchListingAuthorization.mock.results[0].value
+      })
+    })
+
+    it('should read the permission once', () => {
+      expect(mockedFetchListingAuthorization).toHaveBeenCalledTimes(1)
+    })
+
+    it('should open the card checkout once', () => {
+      expect(onExecuteOrderWithCard).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('when a deep link already opened the checkout and the permission is read again later', () => {
+  let onBuyWithCrypto: jest.Mock
+  let rerender: () => void
+
+  beforeEach(async () => {
+    mockProvidedAsset = { ...ITEM, tokenId: '25' } as unknown as Asset
+    mockProvidedOrder = {
+      id: 'an-order',
+      chainId: ChainId.MATIC_MAINNET,
+      marketplaceAddress: '0xmarketplace',
+      owner: '0xseller',
+      contractAddress: '0xcollection',
+      tokenId: '25',
+      price: ITEM_PRICE
+    } as Order
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.AUTHORIZED)
+    ;({ onBuyWithCrypto, rerender } = renderButtons('/?buyWithCrypto=true', { assetType: AssetType.NFT, tokenId: '25' }))
+    await waitFor(() => expect(onBuyWithCrypto).toHaveBeenCalled())
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.REVOKED)
+    rerender()
+    await screen.findByTestId('listing-authorization-warning')
+    mockedUseListingAuthorization.mockReturnValue(ListingAuthorizationStatus.AUTHORIZED)
+    rerender()
+    await screen.findByText('buy')
+  })
+
+  it('should not open the checkout a second time without a click', () => {
+    expect(onBuyWithCrypto).toHaveBeenCalledTimes(1)
   })
 })
 

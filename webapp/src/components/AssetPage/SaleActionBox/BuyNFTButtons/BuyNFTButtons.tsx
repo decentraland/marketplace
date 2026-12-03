@@ -9,11 +9,14 @@ import { config } from '../../../../config'
 import { Asset } from '../../../../modules/asset/types'
 import { isNFT } from '../../../../modules/asset/utils'
 import { useIsIAP } from '../../../../modules/iap/useIAP'
+import { ListingAuthorizationStatus, fetchListingAuthorization } from '../../../../modules/order/authorization'
+import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { getBasename } from '../../../../modules/routing/basename'
 import { locations } from '../../../../modules/routing/locations'
 import { getTransakPurchase, isTransakSupported } from '../../../../modules/transak/utils'
 import * as events from '../../../../utils/events'
 import { AssetProvider } from '../../../AssetProvider'
+import ListingAuthorizationGate from '../../../ListingAuthorizationGate'
 import { BuyWithCardButton } from './BuyWithCardButton'
 import { BuyWithCryptoButton } from './BuyWithCryptoButton'
 import { Props } from './BuyNFTButtons.types'
@@ -32,15 +35,20 @@ const AutoOpenCheckout = ({
   order: Order | null
   onOpen: (asset: Asset, order: Order | null) => void
 }) => {
-  const hasOpened = useRef(false)
+  const hasDecided = useRef(false)
+  // Decides once, on the first settled answer about the seller's permission: a listing that turns out unbuyable
+  // never opens the checkout, and a later re-read cannot open it without a click.
+  const listingAuthorization = useListingAuthorization(order)
 
   useEffect(() => {
-    if (hasOpened.current) {
+    if (hasDecided.current || listingAuthorization === ListingAuthorizationStatus.CHECKING) {
       return
     }
-    hasOpened.current = true
-    onOpen(asset, order)
-  }, [asset, order, onOpen])
+    hasDecided.current = true
+    if (listingAuthorization !== ListingAuthorizationStatus.REVOKED) {
+      onOpen(asset, order)
+    }
+  }, [asset, order, onOpen, listingAuthorization])
 
   return null
 }
@@ -75,11 +83,32 @@ const BuyNFTButtons = ({
     return shouldOpenModal
   }, [location.search])
   const history = useHistory()
+  const isCardCheckPending = useRef(false)
 
   const handleBuyWithCard = useCallback(
     (asset: Asset, order?: Order) => {
       analytics?.track(events.CLICK_GO_TO_BUY_NFT_WITH_CARD)
-      !isNFT(asset) ? onBuyItemWithCard(asset) : onExecuteOrderWithCard(asset, order)
+      if (!isNFT(asset)) {
+        onBuyItemWithCard(asset)
+        return
+      }
+      if (!order) {
+        onExecuteOrderWithCard(asset, order)
+        return
+      }
+      // The card goes straight to the provider without passing through the checkout modal and its guard, so a
+      // click made before the seller's permission was read waits for it here. The read is usually a cache hit,
+      // clicks made while it runs are dropped, and a REVOKED answer reaches the gate, which shows the warning.
+      if (isCardCheckPending.current) {
+        return
+      }
+      isCardCheckPending.current = true
+      void fetchListingAuthorization(order).then(status => {
+        isCardCheckPending.current = false
+        if (status !== ListingAuthorizationStatus.REVOKED) {
+          onExecuteOrderWithCard(asset, order)
+        }
+      })
     },
     [analytics, onBuyItemWithCard, onExecuteOrderWithCard]
   )
@@ -102,11 +131,13 @@ const BuyNFTButtons = ({
         {(asset, order) => {
           if (!asset) return <Loader active size="medium" className={styles.loading_asset} />
           // Every branch below carries the same auto-open, so a deep link behaves the same
-          // whichever call to action the asset resolves to.
+          // whichever call to action the asset resolves to. A listing the seller can no longer
+          // honour replaces the call to action with the reason it cannot be bought. The auto-open
+          // sits outside the gate so it stays mounted, and with it the record that it already decided.
           const withAutoOpen = (children: ReactNode) => (
             <>
               {shouldOpenBuyWithCryptoModal ? <AutoOpenCheckout asset={asset} order={order} onOpen={handleBuyWithCrypto} /> : null}
-              {children}
+              <ListingAuthorizationGate order={order}>{children}</ListingAuthorizationGate>
             </>
           )
           if (isIAP) {
