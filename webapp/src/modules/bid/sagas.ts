@@ -78,8 +78,12 @@ export function* bidSaga(bidService: BidService, tradeService: TradeService) {
 
     let txHash = ''
     try {
-      if ('tokenId' in bid && isStolenToken(bid.chainId, bid.contractAddress, bid.tokenId)) {
-        throw new Error(STOLEN_NFT_SELL_ERROR)
+      if ('tokenId' in bid) {
+        // The loaded NFT also covers Estates that wrap a stolen LAND, which the bid alone cannot tell.
+        const bidNft = (yield select(getNft, bid.contractAddress, bid.tokenId)) as ReturnType<typeof getNft>
+        if (isStolenToken(bid.chainId, bid.contractAddress, bid.tokenId) || isStolenNFT(bidNft)) {
+          throw new Error(STOLEN_NFT_SELL_ERROR)
+        }
       }
       const wallet = (yield select(getWallet)) as ReturnType<typeof getWallet>
       if (!wallet) {

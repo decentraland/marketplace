@@ -232,6 +232,32 @@ describe('when handling the accepting a bid action', () => {
       return expectSaga(bidSaga, bidService, tradeService)
         .provide([
           [getContext('history'), { location: { pathname: 'aPath' } }],
+          [select(getNft, contractAddress, tokenId), null],
+          [select(getWallet), wallet]
+        ])
+        .put(acceptBidFailure(bid, STOLEN_NFT_SELL_ERROR))
+        .not.call.fn(tradeService.fetchTrade)
+        .not.call.fn(tradeService.accept)
+        .dispatch(acceptBidRequest(bid))
+        .run({ silenceTimeout: true })
+    })
+  })
+
+  describe('and the bid is on an Estate that wraps a LAND reported as stolen', () => {
+    it('should dispatch the accept bid failure without accepting it', () => {
+      const estate = {
+        chainId: ChainId.ETHEREUM_MAINNET,
+        contractAddress: '0x959e104e1a4db6317fa58f8295f586e1a978c297',
+        tokenId: '6528',
+        vendor: VendorName.DECENTRALAND,
+        data: { estate: { size: 1, parcels: [{ x: -149, y: 22 }], description: null } }
+      } as unknown as NFT
+      const bid = { contractAddress: estate.contractAddress, tokenId: estate.tokenId, chainId: estate.chainId, tradeId: 'a-trade' } as Bid
+
+      return expectSaga(bidSaga, bidService, tradeService)
+        .provide([
+          [getContext('history'), { location: { pathname: 'aPath' } }],
+          [select(getNft, estate.contractAddress, estate.tokenId), estate],
           [select(getWallet), wallet]
         ])
         .put(acceptBidFailure(bid, STOLEN_NFT_SELL_ERROR))
