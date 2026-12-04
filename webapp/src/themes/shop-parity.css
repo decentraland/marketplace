@@ -860,7 +860,7 @@ body:has(.CampaignBanner) .Navigation .dcl.tabs {
    a page without a banner they sat on the search field. The gap moves from the
    tab strip to the bar itself, so the string hangs from the tab row and the
    content starts below the bulbs. With a banner they hang over the art. */
-.Navigation:has([data-holiday-lights]) .dcl.tabs {
+.Navigation:has([data-holiday-lights]):not(:has(.dcl.tabs.fullscreen)) .dcl.tabs {
   margin-bottom: 0;
 }
 
