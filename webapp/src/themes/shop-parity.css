@@ -856,6 +856,24 @@ body:has(.CampaignBanner) .Navigation .dcl.tabs {
   margin-bottom: 0;
 }
 
+/* The holiday lights hang about 35px below the bar, deeper than that 24px, so on
+   a page without a banner they sat on the search field. The gap moves from the
+   tab strip to the bar itself, so the string hangs from the tab row and the
+   content starts below the bulbs. With a banner they hang over the art. */
+.Navigation:has([data-holiday-lights]):not(:has(.dcl.tabs.fullscreen)) .dcl.tabs {
+  margin-bottom: 0;
+}
+
+body:not(:has(.CampaignBanner)) .Navigation:has([data-holiday-lights]):not(:has(.dcl.tabs.fullscreen)) {
+  margin-bottom: 44px; /* .string's height in HolidayLights.module.css */
+}
+
+/* The full-screen map keeps its controls right under the tab row, and it is a
+   tool rather than a page to browse: no lights there. */
+.Navigation:has(.dcl.tabs.fullscreen) [data-holiday-lights] {
+  display: none;
+}
+
 /* ----------------------------------------------------------------------------
    Chevrons
 
