@@ -71,7 +71,7 @@ const HolidayLights = () => {
   const { wire, bulbs } = useMemo(() => planBulbs(spans * SPAN_PX), [spans])
 
   return (
-    <div ref={ref} className={styles.string} aria-hidden data-testid="holiday-lights">
+    <div ref={ref} className={styles.string} aria-hidden data-testid="holiday-lights" data-holiday-lights>
       {width ? (
         <svg width={spans * SPAN_PX} height={HEIGHT_PX} viewBox={`0 -2 ${spans * SPAN_PX} ${HEIGHT_PX}`}>
           <path className={styles.wire} d={wire} />
