@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ethers } from 'ethers'
 import { v4 as uuidv4 } from 'uuid'
-import { ChainId, NFTCategory } from '@dcl/schemas'
+import { ChainId, NFTCategory, Network } from '@dcl/schemas'
 import { Env } from '@dcl/ui-env'
 import Modal from 'decentraland-dapps/dist/containers/Modal'
 import { getSigner } from 'decentraland-dapps/dist/lib/eth'
@@ -225,6 +225,7 @@ const ClaimNameFatFingerModal = ({
           disabled={isLoading || areNamesDifferent}
           isFree={finalPrice === 0n}
           useCredits={useCredits}
+          network={useCredits ? Network.MATIC : Network.ETHEREUM}
         />
         <BuyWithCardButton
           data-testid={FIAT_PAYMENT_METHOD_DATA_TESTID}
