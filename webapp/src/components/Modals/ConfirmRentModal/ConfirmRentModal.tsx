@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import add from 'date-fns/add'
-import format from 'date-fns/format'
+import { add, format } from 'date-fns'
 import { ethers } from 'ethers'
 import { isAddress } from 'ethers/lib/utils'
 import { Contract } from '@dcl/schemas'
@@ -20,7 +19,7 @@ import styles from './ConfirmRentModal.module.css'
 
 const ConfirmRentModal = ({
   wallet,
-  metadata: { nft, rental, selectedPeriodIndex },
+  metadata: { nft, rental, selectedPeriodIndex, estateFingerprint },
   onClose,
   isSubmittingTransaction,
   isTransactionBeingConfirmed,
@@ -102,6 +101,13 @@ const ConfirmRentModal = ({
             }}
           />
         </span>
+
+        {estateFingerprint && nft.data.estate && (
+          <details className={styles.estate}>
+            <summary>{nft.data.estate.parcels.length.toLocaleString()} LAND</summary>
+            <div>{nft.data.estate.parcels.map(({ x, y }) => `(${x}, ${y})`).join(' · ')}</div>
+          </details>
+        )}
 
         <div className={styles.priceContainer}>
           <ManaField

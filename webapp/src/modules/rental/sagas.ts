@@ -4,6 +4,7 @@ import { NFT, NFTCategory, Network, PeriodCreation, RentalListing, RentalListing
 import { getConnectedProvider } from 'decentraland-dapps/dist/lib/eth'
 import { CloseModalAction, CLOSE_MODAL } from 'decentraland-dapps/dist/modules/modal/actions'
 import { waitForTx } from 'decentraland-dapps/dist/modules/transaction/utils'
+import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { sendTransaction } from 'decentraland-dapps/dist/modules/wallet/utils'
 import { AuthIdentity } from 'decentraland-crypto-fetch'
 import { ContractData, ContractName, getContract, Provider } from 'decentraland-transactions'
@@ -181,7 +182,7 @@ function* handleRemoveRentalRequest(action: RemoveRentalRequestAction) {
 }
 
 function* handleAcceptRentalListingRequest(action: AcceptRentalListingRequestAction) {
-  const { nft, rental, periodIndexChosen, addressOperator } = action.payload
+  const { nft, rental, periodIndexChosen, addressOperator, estateFingerprint } = action.payload
 
   try {
     if (isStolenNFT(nft)) {
@@ -230,14 +231,28 @@ function* handleAcceptRentalListingRequest(action: AcceptRentalListingRequestAct
       signature
     }
 
-    let fingerprint = ethers.utils.randomBytes(32).map(() => 0)
+    let fingerprint: string | Uint8Array = new Uint8Array(32)
     if (nft.category === NFTCategory.ESTATE) {
       const estateContract: ReturnType<typeof getContractByQuery> = yield select(getContractByQuery, {
         category: NFTCategory.ESTATE
       })
-      if (estateContract) {
-        fingerprint = yield call(getFingerprint, nft.tokenId, estateContract, nft.chainId)
+      if (!estateContract || !estateFingerprint) {
+        throw new Error(t('estate_composition.unavailable'))
       }
+
+      let currentFingerprint: string | undefined
+      try {
+        currentFingerprint = yield call(getFingerprint, nft.tokenId, estateContract, nft.chainId)
+      } catch {
+        throw new Error(t('estate_composition.unavailable'))
+      }
+      if (!currentFingerprint) {
+        throw new Error(t('estate_composition.unavailable'))
+      }
+      if (currentFingerprint !== estateFingerprint) {
+        throw new Error(t('estate_composition.changed'))
+      }
+      fingerprint = estateFingerprint
     }
 
     const txParams = [Object.values(listing), addressOperator, periodIndexChosen, rental.periods[periodIndexChosen].maxDays, fingerprint]

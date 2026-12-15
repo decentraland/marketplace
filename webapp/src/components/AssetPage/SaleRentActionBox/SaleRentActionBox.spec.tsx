@@ -1,7 +1,10 @@
+import { screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
 import { ChainId, NFTCategory, Network, Order, RentalListing, RentalStatus } from '@dcl/schemas'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet/types'
 import { STOLEN_NFT_KEYS } from '../../../lib/stolenNfts'
+import { EstateSnapshotStatus } from '../../../modules/nft/hooks'
 import { NFT } from '../../../modules/nft/types'
 import { ListingAuthorizationStatus } from '../../../modules/order/authorization'
 import { useListingAuthorization } from '../../../modules/order/hooks'
@@ -18,7 +21,13 @@ jest.mock('../SaleActionBox/BuyNFTButtons/BuyWithCryptoButton', () => ({
 }))
 jest.mock('../../BidButton', () => ({ __esModule: true, default: () => <div data-testid="bid-button" /> }))
 jest.mock('../../ListingPrice', () => ({ ListingPrice: () => <div /> }))
-jest.mock('./PeriodsDropdown', () => ({ PeriodsDropdown: () => <div data-testid="periods-dropdown" /> }))
+jest.mock('./PeriodsDropdown', () => ({
+  PeriodsDropdown: ({ onChange }: { onChange: (index: number) => void }) => (
+    <button data-testid="periods-dropdown" onClick={() => onChange(0)}>
+      7 days
+    </button>
+  )
+}))
 jest.mock('../../../modules/order/hooks', () => ({ useListingAuthorization: jest.fn() }))
 
 const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
@@ -124,6 +133,48 @@ describe('SaleRentActionBox', () => {
         tenant: null,
         lessor: '0xowner'
       } as RentalListing
+    })
+
+    describe('and the listing is for an Estate', () => {
+      let user: ReturnType<typeof userEvent.setup>
+
+      beforeEach(() => {
+        user = userEvent.setup()
+        props.nft = { ...nft, category: NFTCategory.ESTATE }
+        props.currentMana = 1000
+      })
+
+      afterEach(() => {
+        jest.clearAllMocks()
+      })
+
+      describe.each([EstateSnapshotStatus.LOADING, EstateSnapshotStatus.OUT_OF_SYNC, EstateSnapshotStatus.UNAVAILABLE])(
+        'and the composition is %s',
+        status => {
+          beforeEach(async () => {
+            props.estateSnapshot = { status, retry: jest.fn(), confirm: jest.fn() }
+            renderWithProviders(<SaleRentActionBox {...props} />)
+            await user.click(screen.getByRole('button', { name: '7 days' }))
+          })
+
+          it('should keep the rent action disabled after selecting a period', () => {
+            expect(screen.getAllByRole('button', { name: t('global.rent') }).every(button => button.hasAttribute('disabled'))).toBe(true)
+          })
+        }
+      )
+
+      describe('and the composition was verified', () => {
+        beforeEach(async () => {
+          props.estateSnapshot = { status: EstateSnapshotStatus.READY, fingerprint: '0x1234', retry: jest.fn(), confirm: jest.fn() }
+          renderWithProviders(<SaleRentActionBox {...props} />)
+          await user.click(screen.getByRole('button', { name: '7 days' }))
+          await user.click(screen.getAllByRole('button', { name: t('global.rent') }).find(button => !button.hasAttribute('disabled'))!)
+        })
+
+        it('should open the confirmation with the reviewed fingerprint', () => {
+          expect(props.onRent).toHaveBeenCalledWith(0, props.estateSnapshot?.fingerprint)
+        })
+      })
     })
 
     describe('and it was not reported as stolen', () => {

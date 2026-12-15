@@ -12,6 +12,7 @@ import { isEstateListingAffectedByUpgrade } from '../../../lib/estateUpgrade'
 import { formatWeiMANA } from '../../../lib/mana'
 import { isStolenNFT } from '../../../lib/stolenNfts'
 import { isOwnedBy } from '../../../modules/asset/utils'
+import { EstateSnapshotStatus } from '../../../modules/nft/hooks'
 import { isPartOfEstate } from '../../../modules/nft/utils'
 import {
   canBeClaimed,
@@ -26,6 +27,7 @@ import { useCheckoutPriceInMana } from '../../../modules/trade/hooks'
 import { VendorFactory } from '../../../modules/vendor'
 import { addressEquals, formatBalance } from '../../../modules/wallet/utils'
 import BidButton from '../../BidButton'
+import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import EstateUpgradeWarning from '../../EstateUpgradeWarning'
 import { LinkedProfile } from '../../LinkedProfile'
 import ListingAuthorizationGate from '../../ListingAuthorizationGate'
@@ -45,6 +47,7 @@ enum View {
 
 const SaleRentActionBox = ({
   nft,
+  estateSnapshot,
   wallet,
   order: currentOrder,
   rental,
@@ -76,10 +79,13 @@ const SaleRentActionBox = ({
   const canBid = !isOwner && isBiddable && !isStolen
   const isCurrentlyRented = isRentalListingExecuted(rental)
 
+  const isEstateRentBlocked =
+    nft.category === NFTCategory.ESTATE && (estateSnapshot?.status !== EstateSnapshotStatus.READY || !estateSnapshot.fingerprint)
+
   const handleOnRent = useCallback(() => {
-    if (selectedRentalPeriodIndex === undefined) return
-    onRent(selectedRentalPeriodIndex)
-  }, [selectedRentalPeriodIndex, onRent])
+    if (isEstateRentBlocked || selectedRentalPeriodIndex === undefined) return
+    onRent(selectedRentalPeriodIndex, estateSnapshot?.fingerprint)
+  }, [isEstateRentBlocked, selectedRentalPeriodIndex, estateSnapshot, onRent])
 
   const rentalEndDate: Date | null = isCurrentlyRented ? getRentalEndDate(rental!) : null
   const rentalEndTime = isCurrentlyRented ? getRentalEndDate(rental!)!.getTime() : 0
@@ -166,6 +172,7 @@ const SaleRentActionBox = ({
             />
             {!isOwner ? (
               <>
+                {estateSnapshot && <EstateCompositionWarning state={estateSnapshot} />}
                 <Popup
                   content={t('asset_page.sales_rent_action_box.parcel_belongs_to_estate_rent')}
                   position="top center"
@@ -175,7 +182,7 @@ const SaleRentActionBox = ({
                     <div className={styles.fullWidth}>
                       <Button
                         primary
-                        disabled={isNFTPartOfAState || !hasEnoughManaToRent || !isPeriodSelected}
+                        disabled={isEstateRentBlocked || isNFTPartOfAState || !hasEnoughManaToRent || !isPeriodSelected}
                         onClick={handleOnRent}
                         className={styles.rent}
                       >

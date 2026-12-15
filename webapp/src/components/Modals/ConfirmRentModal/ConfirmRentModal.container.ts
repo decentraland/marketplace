@@ -23,7 +23,13 @@ const mapDispatch = (dispatch: Dispatch, ownProps: OwnProps): MapDispatchProps =
   return {
     onSubmitTransaction: (addressOperator: string) =>
       dispatch(
-        acceptRentalListingRequest(ownProps.metadata.nft, ownProps.metadata.rental, ownProps.metadata.selectedPeriodIndex, addressOperator)
+        acceptRentalListingRequest(
+          ownProps.metadata.nft,
+          ownProps.metadata.rental,
+          ownProps.metadata.selectedPeriodIndex,
+          addressOperator,
+          ownProps.metadata.estateFingerprint
+        )
       ),
     onClearRentalErrors: () => dispatch(clearRentalErrors())
   }

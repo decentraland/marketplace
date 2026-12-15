@@ -2,17 +2,21 @@ import { call, getContext, select } from '@redux-saga/core/effects'
 import { ethers } from 'ethers'
 import { delay, take } from 'redux-saga/effects'
 import { expectSaga } from 'redux-saga-test-plan'
-import { throwError } from 'redux-saga-test-plan/providers'
+import * as matchers from 'redux-saga-test-plan/matchers'
+import { dynamic, StaticProvider, throwError } from 'redux-saga-test-plan/providers'
 import { ChainId, Network, NFTCategory, PeriodCreation, RentalListing, RentalStatus } from '@dcl/schemas'
 import { getConnectedProvider } from 'decentraland-dapps/dist/lib/eth'
 import { closeModal } from 'decentraland-dapps/dist/modules/modal/actions'
 import { waitForTx } from 'decentraland-dapps/dist/modules/transaction/utils'
+import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { sendTransaction } from 'decentraland-dapps/dist/modules/wallet/utils'
 import { AuthIdentity } from 'decentraland-crypto-fetch'
 import { ContractData, ContractName, getContract } from 'decentraland-transactions'
 import { STOLEN_NFT_KEYS, STOLEN_NFT_RENT_ERROR } from '../../lib/stolenNfts'
+import { getContract as getContractByQuery } from '../contract/selectors'
 import { getCurrentIdentity } from '../identity/selectors'
 import { FETCH_NFT_SUCCESS } from '../nft/actions'
+import { getFingerprint } from '../nft/estate/utils'
 import { getNft } from '../nft/selectors'
 import { NFT } from '../nft/types'
 import { locations } from '../routing/locations'
@@ -514,6 +518,70 @@ describe('when handling the request action to accept a rental', () => {
       ...nft,
       openRentalId: rental.id
     }
+  })
+
+  describe('and the listing is for an Estate', () => {
+    let reviewed: string
+    let providers: StaticProvider[]
+    let send: jest.Mock<string, unknown[]>
+
+    beforeEach(() => {
+      nft = { ...nft, category: NFTCategory.ESTATE }
+      rental = { ...rental, category: NFTCategory.ESTATE }
+      reviewed = ethers.utils.id('reviewed')
+      send = jest.fn().mockReturnValueOnce('0xtx')
+      providers = [
+        [call(getConnectedProvider), {}],
+        [select(getAddress), addressOperator],
+        [call(getContract, ContractName.Rentals, nft.chainId), rentalContract],
+        [select(getContractByQuery, { category: NFTCategory.ESTATE }), { address: nft.contractAddress }],
+        [matchers.call.fn(sendTransaction), dynamic<{ args: unknown[] }>(({ args }) => send(...args))],
+        [call(waitForTx, '0xtx'), undefined],
+        [call(waitUntilRentalChangesStatus, nft, RentalStatus.EXECUTED), { ...rental, status: RentalStatus.EXECUTED }]
+      ]
+    })
+
+    afterEach(() => {
+      send.mockReset()
+    })
+
+    describe('and the fingerprint still matches', () => {
+      beforeEach(async () => {
+        await expectSaga(rentalSaga)
+          .provide([...providers, [matchers.call.fn(getFingerprint), reviewed]])
+          .dispatch(acceptRentalListingRequest(nft, rental, periodIndexChosen, addressOperator, reviewed))
+          .silentRun()
+      })
+
+      it('should send the reviewed fingerprint with the rental terms', () => {
+        expect(send).toHaveBeenCalledWith(
+          rentalContract,
+          expect.stringMatching(/^acceptListing/),
+          expect.any(Array),
+          addressOperator,
+          periodIndexChosen,
+          rental.periods[0].maxDays,
+          reviewed
+        )
+      })
+    })
+
+    describe.each(['changed', 'unavailable', 'missing review'])('and the fingerprint is %s', reason => {
+      beforeEach(async () => {
+        const current = reason === 'unavailable' ? throwError(new Error('RPC unavailable')) : ethers.utils.id('current')
+        await expectSaga(rentalSaga)
+          .provide([...providers, [matchers.call.fn(getFingerprint), current]])
+          .dispatch(
+            acceptRentalListingRequest(nft, rental, periodIndexChosen, addressOperator, reason === 'missing review' ? undefined : reviewed)
+          )
+          .put(acceptRentalListingFailure(t(reason === 'changed' ? 'estate_composition.changed' : 'estate_composition.unavailable')))
+          .silentRun()
+      })
+
+      it('should stop before requesting a transaction', () => {
+        expect(send).not.toHaveBeenCalled()
+      })
+    })
   })
 
   describe('and the NFT does not have an open rental', () => {
