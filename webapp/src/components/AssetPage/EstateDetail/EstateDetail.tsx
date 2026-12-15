@@ -57,7 +57,7 @@ const EstateDetail = ({ nft, order, rental }: Props) => {
           )}
         </>
       }
-      actions={<SaleRentActionBox order={order} nft={nft} rental={rental} />}
+      actions={<SaleRentActionBox order={order} nft={nft} rental={rental} estateSnapshot={estateSnapshot} />}
       isOnSale={!!nft.activeOrderId}
       badges={
         <>

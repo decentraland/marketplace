@@ -30,11 +30,12 @@ const mapDispatch = (dispatch: MapDispatch, ownProps: OwnProps): MapDispatchProp
         slippage: 2 // Since LANDs are expensive, let's increment the slippage for this txs
       })
     ),
-  onRent: (selectedPeriodIndex: number) =>
+  onRent: (selectedPeriodIndex: number, estateFingerprint?: string) =>
     dispatch(
       openModal('ConfirmRentModal', {
         nft: ownProps.nft,
         rental: ownProps.rental,
+        estateFingerprint,
         selectedPeriodIndex
       })
     )

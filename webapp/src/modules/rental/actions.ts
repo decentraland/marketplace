@@ -99,12 +99,19 @@ export const ACCEPT_RENTAL_LISTING_SUCCESS = '[Success] Accept Rental Listing'
 export const ACCEPT_RENTAL_LISTING_FAILURE = '[Failure] Accept Rental Listing'
 export const ACCEPT_RENTAL_LISTING_TRANSACTION_SUBMITTED = '[Submitted transaction] Accept Rental Listing'
 
-export const acceptRentalListingRequest = (nft: NFT, rental: RentalListing, periodIndexChosen: number, addressOperator: string) =>
+export const acceptRentalListingRequest = (
+  nft: NFT,
+  rental: RentalListing,
+  periodIndexChosen: number,
+  addressOperator: string,
+  estateFingerprint?: string
+) =>
   action(ACCEPT_RENTAL_LISTING_REQUEST, {
     nft,
     rental,
     periodIndexChosen,
-    addressOperator
+    addressOperator,
+    estateFingerprint
   })
 export const acceptRentalListingSuccess = (nft: NFT, rental: RentalListing, periodIndexChosen: number) =>
   action(ACCEPT_RENTAL_LISTING_SUCCESS, {

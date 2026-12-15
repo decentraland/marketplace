@@ -9,6 +9,7 @@ import { clearRentalErrors } from '../../../modules/rental/actions'
 export type Metadata = {
   nft: NFT
   rental: RentalListing
+  estateFingerprint?: string
   selectedPeriodIndex: number
 }
 

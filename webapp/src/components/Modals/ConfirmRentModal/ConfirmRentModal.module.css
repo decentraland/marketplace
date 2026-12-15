@@ -33,6 +33,20 @@
   font-size: 15px;
 }
 
+.estate {
+  margin-top: 12px;
+}
+
+.estate summary {
+  cursor: pointer;
+}
+
+.estate > div {
+  margin-top: 8px;
+  max-height: 100px;
+  overflow-y: auto;
+}
+
 .priceContainer {
   margin-top: 16px;
 }
