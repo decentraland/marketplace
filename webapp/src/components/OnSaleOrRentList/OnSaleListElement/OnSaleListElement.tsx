@@ -10,10 +10,12 @@ import { LEGACY_MARKETPLACE_MAINNET_CONTRACT, Section } from '../../../modules/v
 import EstateUpgradeWarning from '../../EstateUpgradeWarning'
 import { ListingPrice } from '../../ListingPrice'
 import AssetCell from '../AssetCell'
+import { PreviousListing } from './PreviousListing'
 import { Props } from './OnSaleListElement.types'
 import './OnSaleListElement.css'
 
-const OnSaleListElement = ({ nft, item, order, isAuthorized, authorization, onRevoke, wallet }: Props) => {
+const OnSaleListElement = ({ nft, item, order, isAuthorized, authorization, onRevoke, wallet, showPreviousListing }: Props) => {
+  const owner = wallet?.address.toLowerCase()
   const category = item?.category || nft!.category
   const isAffectedByEstateUpgrade = !!nft && isNFT(nft) && isEstateListingAffectedByUpgrade(nft, order?.createdAt)
 
@@ -111,6 +113,22 @@ const OnSaleListElement = ({ nft, item, order, isAuthorized, authorization, onRe
           </Table.Cell>
         </Table.Row>
       </NotMobile>
+      {showPreviousListing &&
+        owner &&
+        nft &&
+        order &&
+        nft.owner.toLowerCase() === owner &&
+        order.owner.toLowerCase() === owner &&
+        nft.chainId === order.chainId &&
+        nft.contractAddress.toLowerCase() === order.contractAddress.toLowerCase() &&
+        nft.tokenId === order.tokenId && (
+          <PreviousListing
+            key={`${nft.chainId}:${nft.contractAddress}:${nft.tokenId}:${owner}:${order.id}`}
+            nft={nft}
+            owner={owner}
+            current={order}
+          />
+        )}
     </>
   )
 }

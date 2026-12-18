@@ -20,7 +20,7 @@ import './OnSaleOrRentList.css'
 
 const ROWS_PER_PAGE = 12
 
-const OnSaleOrRentList = ({ elements, isLoading, onSaleOrRentType, onFetchAuthorizations, onRevoke, wallet }: Props) => {
+const OnSaleOrRentList = ({ elements, isLoading, onSaleOrRentType, onFetchAuthorizations, onRevoke, wallet, isCurrentAccount }: Props) => {
   const [authorization, setAuthorization] = useState<Authorizations | null>(null)
   const [nftsWithOpenOrders, setNftsWithOpenOrders] = useState<NFT<VendorName.DECENTRALAND>[]>([])
 
@@ -151,6 +151,7 @@ const OnSaleOrRentList = ({ elements, isLoading, onSaleOrRentType, onFetchAuthor
                     onRevoke={onRevoke}
                     wallet={wallet}
                     {...element}
+                    showPreviousListing={isCurrentAccount && !showRents}
                   />
                 )
               )}

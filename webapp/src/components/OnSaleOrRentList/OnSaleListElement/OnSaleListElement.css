@@ -66,3 +66,34 @@
 .needsAttentionText {
   margin-right: 4px;
 }
+
+.previousListing,
+.previousListingPrice,
+.previousListingActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.previousListing {
+  justify-content: space-between;
+  background: var(--secondary);
+  border-left: 3px solid #ff7439;
+  border-radius: 6px;
+  padding: 12px 16px;
+  color: var(--secondary-text);
+}
+
+.previousListingPrice {
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.previousListing .ui.button,
+.onSaleOrRentTable .ui.table td .previousListing .ui.button {
+  margin: 0;
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+}

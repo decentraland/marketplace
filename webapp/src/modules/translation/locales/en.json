@@ -519,6 +519,24 @@
     "listings": "Collectibles",
     "listings_detail": "Collected by the user"
   },
+  "previous_listing": {
+    "title": "Previous listing",
+    "ready": "This listing is also active.",
+    "confirm": "Your current listing will stay active. Cancel the previous one?",
+    "pending": "Waiting for confirmation…",
+    "cancelled": "Previous listing removed.",
+    "failed": "We couldn’t confirm the cancellation. Check the listing before trying again.",
+    "changed": "The previous listing changed or was removed. No transaction was sent.",
+    "unavailable": "We couldn’t check for a previous listing.",
+    "remove": "Cancel previous listing",
+    "keep": "Keep listing",
+    "check": "Check again",
+    "check_failed": "We couldn’t verify existing listings. Please try again.",
+    "active": "An earlier listing was found. Cancel it before continuing, or retry if already removed.",
+    "wrong_signer": "The signing wallet must own this NFT. Switch accounts and try again.",
+    "delayed": "Confirmation is taking longer than usual. Check the listing again before retrying.",
+    "confirm_inline": "Cancel this listing before continuing?"
+  },
   "on_sale_list": {
     "search": "Search {count} items...",
     "needs_attention": "Needs Attention",

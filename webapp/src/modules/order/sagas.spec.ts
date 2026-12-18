@@ -1,4 +1,4 @@
-import { call, select, take } from 'redux-saga/effects'
+import { call, getContext, select, take } from 'redux-saga/effects'
 import { expectSaga } from 'redux-saga-test-plan'
 import * as matchers from 'redux-saga-test-plan/matchers'
 import { throwError } from 'redux-saga-test-plan/providers'
@@ -35,6 +35,11 @@ import { MARKETPLACE_SERVER_URL } from '../vendor/decentraland'
 import { Vendor, VendorFactory } from '../vendor/VendorFactory'
 import { getWallet } from '../wallet/selectors'
 import {
+  cancelOrderRequest,
+  cancelOrderFailure,
+  createOrderSuccess,
+  createOrderFailure,
+  createOrderRequest,
   executeOrderFailure,
   executeOrderRequest,
   executeOrderSuccess,
@@ -44,7 +49,9 @@ import {
   executeOrderWithCardSuccess
 } from './actions'
 import { canListingContractTransfer, LISTING_UNAVAILABLE_ERROR } from './listingApproval'
+import { assertNoOnChainListing } from './onChainListing'
 import { orderSaga } from './sagas'
+import { createPublicNFTOrderTrade } from './utils'
 
 // Reads approvals on chain. Every test sees a deliverable listing unless it provides otherwise.
 jest.mock('./listingApproval', () => ({
@@ -959,4 +966,87 @@ describe('when buying an estate with credits on a legacy order', () => {
       .dispatch(executeOrderRequest(legacyOrder, estateNft, fingerprint, false, true))
       .run({ silenceTimeout: true })
   })
+})
+
+describe('when creating an on-chain order on Polygon', () => {
+  it('should stop before creating on V2 if V1 has an active listing', () => {
+    nft = { ...nft, owner: wallet.address, chainId: ChainId.MATIC_MAINNET, network: Network.MATIC }
+    return expectSaga(orderSaga, tradeService)
+      .provide([
+        [call(waitForFeatureFlagsToBeLoaded), undefined],
+        [select(getIsOffchainPublicNFTOrdersEnabled), false],
+        [call(assertNoOnChainListing, nft, nft.owner, ['Polygon V1']), throwError(new Error('active'))]
+      ])
+      .not.select(getWallet)
+      .put(createOrderFailure(nft, 4, 5000, 'active'))
+      .dispatch(createOrderRequest(nft, 4, 5000))
+      .run({ silenceTimeout: true })
+  })
+})
+
+describe('when creating a signed NFT listing', () => {
+  beforeEach(() => {
+    nft = { ...nft, owner: wallet.address }
+  })
+
+  it('should submit the trade once the previous listing is gone', () => {
+    const trade = { signer: nft.owner }
+    return expectSaga(orderSaga, tradeService)
+      .provide([
+        [getContext('history'), { push: jest.fn() }],
+        [call(waitForFeatureFlagsToBeLoaded), undefined],
+        [select(getIsOffchainPublicNFTOrdersEnabled), true],
+        [call(assertNoOnChainListing, nft, nft.owner), undefined],
+        [matchers.call.fn(createPublicNFTOrderTrade), trade],
+        [matchers.call.fn(tradeService.addTrade), undefined]
+      ])
+      .call.like({ fn: tradeService.addTrade, args: [trade] })
+      .put(createOrderSuccess(nft, 4, 5000))
+      .dispatch(createOrderRequest(nft, 4, 5000))
+      .run({ silenceTimeout: true })
+  })
+
+  it('should stop before signing when the previous order is still active', () => {
+    return expectSaga(orderSaga, tradeService)
+      .provide([
+        [call(waitForFeatureFlagsToBeLoaded), undefined],
+        [select(getIsOffchainPublicNFTOrdersEnabled), true],
+        [call(assertNoOnChainListing, nft, nft.owner), throwError(new Error('active'))]
+      ])
+      .not.call.fn(createPublicNFTOrderTrade)
+      .not.call.fn(tradeService.addTrade)
+      .put(createOrderFailure(nft, 4, 5000, 'active'))
+      .dispatch(createOrderRequest(nft, 4, 5000))
+      .run({ silenceTimeout: true })
+  })
+
+  it('should recheck before publishing if the previous order appeared during signing', () => {
+    const signer = nft.owner.toUpperCase()
+    return expectSaga(orderSaga, tradeService)
+      .provide([
+        [call(waitForFeatureFlagsToBeLoaded), undefined],
+        [select(getIsOffchainPublicNFTOrdersEnabled), true],
+        [call(assertNoOnChainListing, nft, nft.owner), undefined],
+        [matchers.call.fn(createPublicNFTOrderTrade), { signer }],
+        [call(assertNoOnChainListing, nft, signer), throwError(new Error('active'))]
+      ])
+      .not.call.fn(tradeService.addTrade)
+      .put(createOrderFailure(nft, 4, 5000, 'active'))
+      .dispatch(createOrderRequest(nft, 4, 5000))
+      .run({ silenceTimeout: true })
+  })
+})
+
+describe('when cancelling an order', () => {
+  it.each([{ chainId: ChainId.ETHEREUM_MAINNET }, { contractAddress: 'other' }, { tokenId: 'other' }])(
+    'should reject a mismatch in %p',
+    async change => {
+      const mismatched = { ...order, chainId: nft.chainId, ...change }
+      await expectSaga(orderSaga, tradeService)
+        .not.call.fn(waitForFeatureFlagsToBeLoaded)
+        .put(cancelOrderFailure(mismatched, nft, 'The order does not match the NFT'))
+        .dispatch(cancelOrderRequest(mismatched, nft))
+        .run({ silenceTimeout: true })
+    }
+  )
 })

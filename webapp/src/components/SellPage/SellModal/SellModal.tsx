@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { addDays, format as formatDate, isValid } from 'date-fns'
 import { ethers } from 'ethers'
 import { Contract, Network, NFTCategory } from '@dcl/schemas'
@@ -14,6 +15,7 @@ import ERC721ABI from '../../../contracts/ERC721.json'
 import { parseMANANumber } from '../../../lib/mana'
 import { getAssetName, isOwnedBy } from '../../../modules/asset/utils'
 import { isStubMaticCollectionContract } from '../../../modules/contract/utils'
+import { getIsOffchainPublicNFTOrdersEnabled } from '../../../modules/features/selectors'
 import { applyEstateSnapshot } from '../../../modules/nft/estate/utils'
 import { isEstateSnapshotBlocking, useEstateSnapshot } from '../../../modules/nft/hooks'
 import { getSellItemStatus, getError } from '../../../modules/order/selectors'
@@ -28,7 +30,8 @@ import ErrorBanner from '../../ErrorBanner'
 import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import { Mana } from '../../Mana'
 import { ManaField } from '../../ManaField'
-import { showPriceBelowMarketValueWarning } from './utils'
+import { PreviousListing } from '../../OnSaleOrRentList/OnSaleListElement/PreviousListing'
+import { mustCancelBeforeListing, showPriceBelowMarketValueWarning } from './utils'
 import { Props } from './SellModal.types'
 
 const SellModal = (props: Props) => {
@@ -50,7 +53,13 @@ const SellModal = (props: Props) => {
   } = props
 
   const isUpdate = order !== null
-  const shouldRemoveListing = order?.tradeId
+  const orderError = useSelector(getError)
+  useEffect(() => {
+    onClearOrderErrors()
+  }, [onClearOrderErrors, nft.chainId, nft.contractAddress, nft.tokenId])
+
+  const offchainEnabled = useSelector(getIsOffchainPublicNFTOrdersEnabled)
+  const shouldRemoveListing = mustCancelBeforeListing(order, offchainEnabled)
   const [price, setPrice] = useState<string>(isUpdate ? ethers.utils.formatEther(order.price) : '')
   // The listing records which LANDs the Estate contains, so it is created against
   // the composition read when this page opened — the one shown alongside it — and
@@ -166,9 +175,16 @@ const SellModal = (props: Props) => {
       {shouldRemoveListing ? (
         <div className="cancel-order">
           <ErrorBanner info={t('sell_page.cancel_order_warning')} />
-          <Button primary onClick={handleCancelTrade} disabled={isLoadingCancelOrder} loading={isLoadingCancelOrder}>
+          {orderError && !isLoadingCancelOrder && <ErrorBanner info={orderError} />}
+          <ChainButton
+            chainId={nft.chainId}
+            primary
+            onClick={handleCancelTrade}
+            disabled={isLoadingCancelOrder}
+            loading={isLoadingCancelOrder}
+          >
             {t('sell_page.cancel_order')}
-          </Button>
+          </ChainButton>
         </div>
       ) : (
         <>
@@ -242,11 +258,14 @@ const SellModal = (props: Props) => {
             )}
             <br />
             <T id="sell_page.confirm.line_two" />
+            {orderError === t('previous_listing.active') && isOwnedBy(nft, wallet) && (
+              <PreviousListing inline nft={nft} owner={wallet.address} current={order} />
+            )}
           </>
         }
         onConfirm={handleSubmit}
         valueToConfirm={price}
-        error={estateCompositionError || authorizationError}
+        error={estateCompositionError || orderError || authorizationError}
         network={nft.network}
         onCancel={() => setShowConfirm(false)}
         loading={isCreatingOrder || isLoadingAuthorization}
