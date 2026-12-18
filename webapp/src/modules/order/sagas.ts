@@ -104,7 +104,7 @@ export function* orderSaga(tradeService: TradeService) {
         const history: History = yield getContext('history')
         yield call(assertNoOnChainListing, nft, nft.owner)
         const trade: TradeCreation = yield call([orderUtils, 'createPublicNFTOrderTrade'], nft, price, expiresAt, fingerprint)
-        if (trade.signer.toLowerCase() !== nft.owner.toLowerCase()) throw new Error(t('previous_listing.check_failed'))
+        if (trade.signer.toLowerCase() !== nft.owner.toLowerCase()) throw new Error(t('previous_listing.wrong_signer'))
         yield call(assertNoOnChainListing, nft, trade.signer)
         yield call([tradeService, 'addTrade'], trade)
         yield put(createOrderSuccess(nft, price, expiresAt))

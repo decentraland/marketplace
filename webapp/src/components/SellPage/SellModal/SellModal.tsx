@@ -30,6 +30,7 @@ import ErrorBanner from '../../ErrorBanner'
 import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import { Mana } from '../../Mana'
 import { ManaField } from '../../ManaField'
+import { PreviousListing } from '../../OnSaleOrRentList/OnSaleListElement/PreviousListing'
 import { mustCancelBeforeListing, showPriceBelowMarketValueWarning } from './utils'
 import { Props } from './SellModal.types'
 
@@ -257,6 +258,9 @@ const SellModal = (props: Props) => {
             )}
             <br />
             <T id="sell_page.confirm.line_two" />
+            {orderError === t('previous_listing.active') && isOwnedBy(nft, wallet) && (
+              <PreviousListing inline nft={nft} owner={wallet.address} current={order} />
+            )}
           </>
         }
         onConfirm={handleSubmit}

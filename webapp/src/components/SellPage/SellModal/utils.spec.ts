@@ -43,6 +43,15 @@ describe('when showing a price confirmation modal', () => {
 describe('when editing a listing', () => {
   const chainId = ChainId.MATIC_MAINNET
   const v2 = { chainId, marketplaceAddress: getContract(ContractName.MarketplaceV2, chainId).address.toLowerCase() }
+  it.each([
+    [ChainId.ETHEREUM_MAINNET, ContractName.Marketplace],
+    [ChainId.MATIC_AMOY, ContractName.MarketplaceV2]
+  ] as const)('should only replace orders within the same marketplace on chain %s', (id, name) => {
+    const order = { chainId: id, marketplaceAddress: getContract(name, id).address }
+    expect(mustCancelBeforeListing(order, false)).toBe(false)
+    expect(mustCancelBeforeListing(order, true)).toBe(true)
+  })
+
   it('should require cancellation when moving a Polygon V1 listing to V2', () => {
     expect(mustCancelBeforeListing({ chainId, marketplaceAddress: getContract(ContractName.Marketplace, chainId).address }, false)).toBe(
       true

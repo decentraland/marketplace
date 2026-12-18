@@ -1,5 +1,5 @@
 import { BigNumber, ethers } from 'ethers'
-import { ChainId, Network } from '@dcl/schemas'
+import { ChainId, Network, Order } from '@dcl/schemas'
 import { getChainConfiguration } from 'decentraland-dapps/dist/lib/chainConfiguration'
 import { getNetworkProvider } from 'decentraland-dapps/dist/lib/eth'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
@@ -22,10 +22,30 @@ function marketplace(nft: ListedNFT, market: ListingMarket) {
   return getContract(market === 'Polygon V2' ? ContractName.MarketplaceV2 : ContractName.Marketplace, nft.chainId)
 }
 
+// When the index points at an on-chain order, its own row already manages that contract.
+export function otherListingMarkets(nft: ListedNFT, current?: Pick<Order, 'tradeId' | 'marketplaceAddress'> | null) {
+  const markets = listingMarkets(nft)
+  if (!current || current.tradeId) return markets
+  if (!current.marketplaceAddress || markets.length === 1) return []
+  return markets.filter(market => marketplace(nft, market).address.toLowerCase() !== current.marketplaceAddress.toLowerCase())
+}
+
+// Coalesce simultaneous provider requests on a page. Never cache orders or reuse a settled read.
+const pendingProviders = new Map<ChainId, Promise<ethers.providers.Web3Provider>>()
+function listingProvider(chainId: ChainId) {
+  const pending = pendingProviders.get(chainId)
+  if (pending) return pending
+  const provider = getNetworkProvider(chainId)
+    .then(connection => new ethers.providers.Web3Provider(connection))
+    .finally(() => pendingProviders.delete(chainId))
+  pendingProviders.set(chainId, provider)
+  return provider
+}
+
 // The index exposes a single activeOrderId, even when a signed trade and an on-chain order coexist.
 export async function readOnChainListing(nft: ListedNFT, owner: string, version: ListingMarket): Promise<OnChainListing | null> {
   const market = marketplace(nft, version)
-  const provider = new ethers.providers.Web3Provider(await getNetworkProvider(nft.chainId))
+  const provider = await listingProvider(nft.chainId)
   const contract = new ethers.Contract(market.address, market.abi, provider)
   const order = (await contract.orderByAssetId(nft.contractAddress, nft.tokenId)) as {
     id: string
@@ -61,7 +81,7 @@ export async function cancelOnChainListing(nft: ListedNFT, owner: string, review
   if (!current || current.id !== reviewed.id || current.price !== reviewed.price) {
     return false
   }
-  const provider = new ethers.providers.Web3Provider(await getNetworkProvider(nft.chainId))
+  const provider = await listingProvider(nft.chainId)
   const hash = await sendTransaction(marketplace(nft, reviewed.market), 'cancelOrder', nft.contractAddress, nft.tokenId)
   const receipt = await provider.waitForTransaction(hash, 1, 120000)
   if (receipt.status !== 1) {

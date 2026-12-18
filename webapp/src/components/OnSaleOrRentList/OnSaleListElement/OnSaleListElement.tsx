@@ -116,13 +116,18 @@ const OnSaleListElement = ({ nft, item, order, isAuthorized, authorization, onRe
       {showPreviousListing &&
         owner &&
         nft &&
-        order?.tradeId &&
+        order &&
         nft.owner.toLowerCase() === owner &&
         order.owner.toLowerCase() === owner &&
         nft.chainId === order.chainId &&
         nft.contractAddress.toLowerCase() === order.contractAddress.toLowerCase() &&
         nft.tokenId === order.tokenId && (
-          <PreviousListing key={`${nft.chainId}:${nft.contractAddress}:${nft.tokenId}:${owner}:${order.tradeId}`} nft={nft} owner={owner} />
+          <PreviousListing
+            key={`${nft.chainId}:${nft.contractAddress}:${nft.tokenId}:${owner}:${order.id}`}
+            nft={nft}
+            owner={owner}
+            current={order}
+          />
         )}
     </>
   )

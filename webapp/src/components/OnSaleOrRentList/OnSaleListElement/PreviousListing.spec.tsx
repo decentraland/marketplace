@@ -3,9 +3,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { ChainId, Network, NFTCategory, Order } from '@dcl/schemas'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet/types'
+import { ContractName, getContract } from 'decentraland-transactions'
 import { NFT } from '../../../modules/nft/types'
 import { cancelOnChainListing, readOnChainListing } from '../../../modules/order/onChainListing'
 import OnSaleListElement from './OnSaleListElement'
+import { PreviousListing } from './PreviousListing'
 
 jest.mock('decentraland-ui', () => ({
   ...jest.requireActual<typeof import('decentraland-ui')>('decentraland-ui'),
@@ -59,6 +61,54 @@ describe('when managing a previous listing', () => {
     renderListing(true, owner, { ...current, owner: 'another' })
     renderListing(true, owner, { ...current, tradeId: undefined })
     expect(readOnChainListing).not.toHaveBeenCalled()
+  })
+
+  it('should offer V1 cancellation while keeping the indexed Polygon V2 order visible', async () => {
+    const v1 = { ...previous, market: 'Polygon V1' as const }
+    const v2 = {
+      ...current,
+      tradeId: undefined,
+      marketplaceAddress: getContract(ContractName.MarketplaceV2, nft.chainId).address.toLowerCase()
+    }
+    jest.mocked(readOnChainListing).mockResolvedValueOnce(v1)
+    jest.mocked(cancelOnChainListing).mockResolvedValueOnce(true)
+    renderListing(true, owner, v2)
+    fireEvent.click(await screen.findByText(t('previous_listing.remove')))
+    fireEvent.click(screen.getByText(t('previous_listing.remove')))
+    expect(await screen.findByText(t('previous_listing.cancelled'))).toBeInTheDocument()
+    expect(readOnChainListing).toHaveBeenCalledTimes(1)
+    expect(readOnChainListing).toHaveBeenCalledWith(nft, owner, 'Polygon V1')
+    expect(cancelOnChainListing).toHaveBeenCalledWith(asset, owner, v1)
+    expect(screen.getByText(current.price)).toBeInTheDocument()
+  })
+
+  it('should let the seller remove an unindexed order in the sell dialog without a table', async () => {
+    render(<PreviousListing inline nft={asset} owner={owner} current={null} />)
+    fireEvent.click(await screen.findByText(t('previous_listing.remove')))
+    expect(screen.getByText(t('previous_listing.confirm_inline'))).toBeInTheDocument()
+    expect(screen.queryByRole('row')).toBeNull()
+    jest.mocked(cancelOnChainListing).mockResolvedValueOnce(true)
+    fireEvent.click(screen.getByText(t('previous_listing.remove')))
+    expect(await screen.findByText(t('previous_listing.cancelled'))).toBeInTheDocument()
+    expect(cancelOnChainListing).toHaveBeenCalledWith(asset, owner, previous)
+  })
+
+  it.each([4001, 'ACTION_REJECTED'])('should return to ready after rejecting a wallet request with code %s', async code => {
+    jest.mocked(cancelOnChainListing).mockRejectedValueOnce({ code })
+    renderListing()
+    fireEvent.click(await screen.findByText(t('previous_listing.remove')))
+    fireEvent.click(screen.getByText(t('previous_listing.remove')))
+    expect(await screen.findByText(t('previous_listing.ready'))).toBeInTheDocument()
+    expect(screen.queryByText(t('previous_listing.failed'))).toBeNull()
+  })
+
+  it('should ask the seller to recheck a delayed receipt instead of reporting failure', async () => {
+    jest.mocked(cancelOnChainListing).mockRejectedValueOnce({ code: 'TIMEOUT' })
+    renderListing()
+    fireEvent.click(await screen.findByText(t('previous_listing.remove')))
+    fireEvent.click(screen.getByText(t('previous_listing.remove')))
+    expect(await screen.findByText(t('previous_listing.delayed'))).toBeInTheDocument()
+    expect(screen.getByText(t('previous_listing.check'))).toBeInTheDocument()
   })
 
   it('should allow cancelling the previous listing even when both prices are equal', async () => {

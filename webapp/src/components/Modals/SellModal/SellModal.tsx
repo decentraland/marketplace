@@ -25,6 +25,7 @@ import ErrorBanner from '../../ErrorBanner'
 import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import { ListingPrice } from '../../ListingPrice'
 import { ManaField } from '../../ManaField'
+import { PreviousListing } from '../../OnSaleOrRentList/OnSaleListElement/PreviousListing'
 import { mustCancelBeforeListing, showPriceBelowMarketValueWarning } from '../../SellPage/SellModal/utils'
 import { Props } from './SellModal.types'
 import styles from './SellModal.module.css'
@@ -262,6 +263,9 @@ const SellModal = ({
               setConfirmedInput(props.value)
             }}
           />
+          {error === t('previous_listing.active') && isOwnedBy(nft, wallet) && (
+            <PreviousListing inline nft={nft} owner={wallet.address} current={order} />
+          )}
           {estateCompositionError || error || authorizationError ? (
             <Message error size="tiny" visible content={estateCompositionError || error || authorizationError} header={t('global.error')} />
           ) : null}

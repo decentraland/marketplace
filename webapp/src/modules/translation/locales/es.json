@@ -514,7 +514,7 @@
     "ready": "Esta publicación también está activa.",
     "confirm": "La publicación actual seguirá activa. ¿Querés cancelar la anterior?",
     "pending": "Esperando confirmación…",
-    "cancelled": "Se canceló la publicación anterior. La actual sigue igual.",
+    "cancelled": "Se canceló la publicación anterior.",
     "failed": "No pudimos confirmar la cancelación. Revisá la publicación antes de volver a intentarlo.",
     "changed": "La publicación anterior cambió o se eliminó. No se envió ninguna transacción.",
     "unavailable": "No pudimos verificar si hay una publicación anterior.",
@@ -522,7 +522,10 @@
     "keep": "Mantener publicación",
     "check": "Volver a verificar",
     "check_failed": "No pudimos verificar las publicaciones existentes. Volvé a intentarlo.",
-    "active": "Cancelá la publicación anterior en «En venta» antes de volver a publicar este NFT."
+    "active": "Se detectó una publicación anterior. Cancelala para continuar o volvé a intentar si ya se eliminó.",
+    "wrong_signer": "La billetera que firma debe ser la dueña del NFT. Cambiá de cuenta y volvé a intentarlo.",
+    "delayed": "La confirmación está demorando. Verificá la publicación antes de volver a intentarlo.",
+    "confirm_inline": "¿Querés cancelar esta publicación para continuar?"
   },
   "on_sale_list": {
     "search": "Buscar entre {count} items...",

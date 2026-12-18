@@ -67,16 +67,16 @@
   margin-right: 4px;
 }
 
-.onSaleOrRentTable .previousListing,
-.onSaleOrRentTable .previousListingPrice,
-.onSaleOrRentTable .previousListingActions {
+.previousListing,
+.previousListingPrice,
+.previousListingActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.onSaleOrRentTable .previousListing {
+.previousListing {
   justify-content: space-between;
   background: var(--secondary);
   border-left: 3px solid #ff7439;
@@ -85,11 +85,12 @@
   color: var(--secondary-text);
 }
 
-.onSaleOrRentTable .previousListingPrice {
+.previousListingPrice {
   color: var(--text);
   margin-bottom: 4px;
 }
 
+.previousListing .ui.button,
 .onSaleOrRentTable .ui.table td .previousListing .ui.button {
   margin: 0;
   width: auto;
