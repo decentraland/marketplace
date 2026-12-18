@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
 import addDays from 'date-fns/addDays'
 import formatDate from 'date-fns/format'
 import isValid from 'date-fns/isValid'
@@ -13,7 +14,9 @@ import { ContractName, getContract as getDecentralandContract } from 'decentrala
 import { Button, Field, Mana, Message, ModalNavigation } from 'decentraland-ui'
 import { parseMANANumber } from '../../../lib/mana'
 import { getAssetName, isOwnedBy } from '../../../modules/asset/utils'
+import { getIsOffchainPublicNFTOrdersEnabled } from '../../../modules/features/selectors'
 import { isEstateSnapshotBlocking, useEstateSnapshot } from '../../../modules/nft/hooks'
+import { clearOrderErrors } from '../../../modules/order/actions'
 import { getSellItemStatus, getError } from '../../../modules/order/selectors'
 import { getDefaultExpirationDate, INPUT_FORMAT } from '../../../modules/order/utils'
 import { VendorFactory } from '../../../modules/vendor'
@@ -22,7 +25,7 @@ import ErrorBanner from '../../ErrorBanner'
 import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import { ListingPrice } from '../../ListingPrice'
 import { ManaField } from '../../ManaField'
-import { showPriceBelowMarketValueWarning } from '../../SellPage/SellModal/utils'
+import { mustCancelBeforeListing, showPriceBelowMarketValueWarning } from '../../SellPage/SellModal/utils'
 import { Props } from './SellModal.types'
 import styles from './SellModal.module.css'
 
@@ -51,9 +54,16 @@ const SellModal = ({
 
   const [confirmedInput, setConfirmedInput] = useState<string>('')
 
-  const shouldRemoveOffChainListing = !!order?.tradeId
+  const dispatch = useDispatch()
+  useEffect(() => {
+    dispatch(clearOrderErrors())
+  }, [dispatch, nft.chainId, nft.contractAddress, nft.tokenId])
 
-  const [step, setStep] = useState(shouldRemoveOffChainListing ? StepperValues.CANCEL : StepperValues.SELL_MODAL)
+  const offchainEnabled = useSelector(getIsOffchainPublicNFTOrdersEnabled)
+  const shouldRemoveListing = mustCancelBeforeListing(order, offchainEnabled)
+
+  const [step, setStep] = useState(StepperValues.SELL_MODAL)
+  const activeStep = shouldRemoveListing ? StepperValues.CANCEL : step
 
   const isUpdate = order !== null
 
@@ -113,6 +123,7 @@ const SellModal = ({
       return
     }
 
+    dispatch(clearOrderErrors())
     setEstateCompositionError(undefined)
     onAuthorizedAction({
       targetContractName:
@@ -127,7 +138,7 @@ const SellModal = ({
       tokenId: nft.tokenId,
       onAuthorized: handleCreateOrder
     })
-  }, [nft, onAuthorizedAction, getContract, handleCreateOrder, authorizedContract])
+  }, [nft, onAuthorizedAction, getContract, handleCreateOrder, authorizedContract, dispatch])
 
   const isInvalidDate = new Date(`${expiresAt} 00:00:00`).getTime() < Date.now()
   const isInvalidPrice = useMemo(() => parseMANANumber(price) <= 0 || parseFloat(price) !== parseMANANumber(price), [price])
@@ -284,14 +295,15 @@ const SellModal = ({
         <ModalNavigation
           title={t('sell_page.confirm.title')}
           onClose={isCancelling ? undefined : onClose}
-          onBack={isCancelling || shouldRemoveOffChainListing ? undefined : () => setStep(StepperValues.SELL_MODAL)}
+          onBack={isCancelling || shouldRemoveListing ? undefined : () => setStep(StepperValues.SELL_MODAL)}
         />
       ),
       description: null,
       content: order ? (
-        shouldRemoveOffChainListing ? (
+        shouldRemoveListing ? (
           <div className={styles.fieldsContainer}>
             <ErrorBanner info={t('sell_page.cancel_order_warning')} />
+            {error && !isCancelling && <ErrorBanner info={error} />}
           </div>
         ) : (
           <div className={styles.fieldsContainer}>
@@ -304,6 +316,7 @@ const SellModal = ({
                 }}
               />
             </span>
+            {error && !isCancelling && <ErrorBanner info={error} />}
           </div>
         )
       ) : null,
@@ -312,15 +325,15 @@ const SellModal = ({
           <Button disabled={isCancelling} onClick={onClose}>
             {t('global.cancel')}
           </Button>
-          <Button
-            type="submit"
+          <ChainButton
+            chainId={nft.chainId}
             primary
             disabled={isCancelling}
             loading={isCancelling}
-            onClick={() => !!order && onCancelOrder(order, nft, shouldRemoveOffChainListing)}
+            onClick={() => !!order && onCancelOrder(order, nft, shouldRemoveListing)}
           >
             {t('global.proceed')}
-          </Button>
+          </ChainButton>
         </Modal.Actions>
       )
     }
@@ -328,10 +341,10 @@ const SellModal = ({
 
   return (
     <Modal className={styles.modal} size="small" name={'SellModal'} onClose={onClose}>
-      {Stepper[step].navigation}
-      {Stepper[step].description}
-      {Stepper[step].content}
-      {Stepper[step].actions}
+      {Stepper[activeStep].navigation}
+      {Stepper[activeStep].description}
+      {Stepper[activeStep].content}
+      {Stepper[activeStep].actions}
     </Modal>
   )
 }

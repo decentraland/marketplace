@@ -6,6 +6,7 @@ import { NFT } from '../../../modules/nft/types'
 import { VendorName } from '../../../modules/vendor'
 
 export type Props = {
+  showPreviousListing?: boolean
   item?: Item
   nft?: NFT<VendorName.DECENTRALAND>
   order?: Order

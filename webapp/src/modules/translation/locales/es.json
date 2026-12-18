@@ -509,6 +509,21 @@
     "listings": "Coleccionables",
     "listings_detail": "Adquiridos por el usuario"
   },
+  "previous_listing": {
+    "title": "Publicación anterior",
+    "ready": "Esta publicación también está activa.",
+    "confirm": "La publicación actual seguirá activa. ¿Querés cancelar la anterior?",
+    "pending": "Esperando confirmación…",
+    "cancelled": "Se canceló la publicación anterior. La actual sigue igual.",
+    "failed": "No pudimos confirmar la cancelación. Revisá la publicación antes de volver a intentarlo.",
+    "changed": "La publicación anterior cambió o se eliminó. No se envió ninguna transacción.",
+    "unavailable": "No pudimos verificar si hay una publicación anterior.",
+    "remove": "Cancelar publicación anterior",
+    "keep": "Mantener publicación",
+    "check": "Volver a verificar",
+    "check_failed": "No pudimos verificar las publicaciones existentes. Volvé a intentarlo.",
+    "active": "Cancelá la publicación anterior en «En venta» antes de volver a publicar este NFT."
+  },
   "on_sale_list": {
     "search": "Buscar entre {count} items...",
     "needs_attention": "Necesita atención",

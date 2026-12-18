@@ -1,6 +1,6 @@
 import { History } from 'history'
 import { put, call, takeEvery, select, race, take, getContext } from 'redux-saga/effects'
-import { ListingStatus, NFTCategory, Order, RentalStatus, Trade, TradeAssetType, TradeCreation } from '@dcl/schemas'
+import { ChainId, ListingStatus, NFTCategory, Order, RentalStatus, Trade, TradeAssetType, TradeCreation } from '@dcl/schemas'
 import { CreditsService } from 'decentraland-dapps/dist/lib/credits'
 import { pollCreditsBalanceRequest } from 'decentraland-dapps/dist/modules/credits/actions'
 import { getCredits } from 'decentraland-dapps/dist/modules/credits/selectors'
@@ -54,6 +54,7 @@ import {
   cancelOrderSuccessTx
 } from './actions'
 import { canListingContractTransfer, LISTING_UNAVAILABLE_ERROR } from './listingApproval'
+import { assertNoOnChainListing } from './onChainListing'
 import { LegacyOrderFragment } from './types'
 import * as orderUtils from './utils'
 
@@ -97,15 +98,23 @@ export function* orderSaga(tradeService: TradeService) {
   function* handleCreateOrderRequest(action: CreateOrderRequestAction) {
     const { nft, price, expiresAt, fingerprint } = action.payload
     try {
+      yield call(waitForFeatureFlagsToBeLoaded)
       const isOffchainPublicNFTOrdersEnabled: boolean = yield select(getIsOffchainPublicNFTOrdersEnabled)
       if (isOffchainPublicNFTOrdersEnabled) {
         const history: History = yield getContext('history')
+        yield call(assertNoOnChainListing, nft, nft.owner)
         const trade: TradeCreation = yield call([orderUtils, 'createPublicNFTOrderTrade'], nft, price, expiresAt, fingerprint)
+        if (trade.signer.toLowerCase() !== nft.owner.toLowerCase()) throw new Error(t('previous_listing.check_failed'))
+        yield call(assertNoOnChainListing, nft, trade.signer)
         yield call([tradeService, 'addTrade'], trade)
         yield put(createOrderSuccess(nft, price, expiresAt))
         yield put(fetchNFTRequest(nft.contractAddress, nft.tokenId)) // fetch the NFT again to get the new order with the tradeId
         history.push(locations.nft(nft.contractAddress, nft.tokenId))
       } else {
+        // Polygon creates orders on V2. Its updates cannot replace an order on V1.
+        if (nft.chainId === ChainId.MATIC_MAINNET) {
+          yield call(assertNoOnChainListing, nft, nft.owner, ['Polygon V1'])
+        }
         const { orderService } = VendorFactory.build(nft.vendor, undefined)
 
         const wallet = (yield select(getWallet)) as ReturnType<typeof getWallet>
@@ -335,7 +344,11 @@ export function* orderSaga(tradeService: TradeService) {
   function* handleCancelOrderRequest(action: CancelOrderRequestAction) {
     const { order, nft, skipRedirection } = action.payload
     try {
-      if (nft.contractAddress !== order.contractAddress && nft.tokenId !== order.tokenId) {
+      if (
+        nft.contractAddress.toLowerCase() !== order.contractAddress.toLowerCase() ||
+        nft.tokenId !== order.tokenId ||
+        nft.chainId !== order.chainId
+      ) {
         throw new Error('The order does not match the NFT')
       }
       yield call(waitForFeatureFlagsToBeLoaded)
@@ -354,14 +367,13 @@ export function* orderSaga(tradeService: TradeService) {
 
         const trade: Trade = yield call([tradeService, 'fetchTrade'], order.tradeId)
         txHash = yield call([tradeService, 'cancel'], trade, wallet.address)
-        yield put(cancelOrderSuccessTx(order, nft, txHash))
-        yield waitForTx(txHash)
-        yield put(cancelOrderSuccess(order, nft, txHash, skipRedirection))
       } else {
         const { orderService } = VendorFactory.build(nft.vendor, undefined)
         txHash = (yield call([orderService, 'cancel'], wallet, order)) as Awaited<ReturnType<typeof orderService.cancel>>
-        yield put(cancelOrderSuccess(order, nft, txHash, skipRedirection))
       }
+      yield put(cancelOrderSuccessTx(order, nft, txHash))
+      yield waitForTx(txHash)
+      yield put(cancelOrderSuccess(order, nft, txHash, skipRedirection))
     } catch (error) {
       const errorMessage = isErrorWithMessage(error) ? error.message : t('global.unknown_error')
       const errorCode =
