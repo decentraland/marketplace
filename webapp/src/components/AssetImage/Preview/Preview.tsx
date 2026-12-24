@@ -359,6 +359,7 @@ export const Preview: React.FC<Props> = ({
           {isAvailableForMint && !isOwnerOfNFT && item ? (
             <AvailableForMintPopup
               price={item.price}
+              tradeId={item.tradeId}
               stock={item.available}
               rarity={item.rarity}
               contractAddress={item.contractAddress}

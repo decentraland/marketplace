@@ -34,7 +34,10 @@ export type MapDispatchProps = Pick<Props, 'onFetchItem'>
 export type MapDispatch = Dispatch<FetchItemRequestAction>
 
 export type AvailableForMintPopupType = {
+  /** MANA wei, or USD wei when the trade behind the mint is USD-pegged. */
   price: string
+  /** The trade behind the mint, when there is one. It says which unit `price` is in. */
+  tradeId?: string
   stock: number
   rarity: Rarity
   contractAddress: string

@@ -2,12 +2,15 @@ import React from 'react'
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ChainId, NFTCategory, Network, Order } from '@dcl/schemas'
+import { getChainIdByNetwork } from 'decentraland-dapps/dist/lib/eth'
 import { CreditsResponse } from 'decentraland-dapps/dist/modules/credits/types'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { ContractName, getContract } from 'decentraland-transactions'
 import { Asset, AssetType } from '../../../../modules/asset/types'
 import { ListingAuthorizationStatus, fetchListingAuthorization } from '../../../../modules/order/authorization'
 import { useListingAuthorization } from '../../../../modules/order/hooks'
+import { PriceDenomination, TradePricing, fetchTradePricing } from '../../../../modules/trade/denomination'
+import { fetchManaUsdRate } from '../../../../modules/trade/manaRate'
 import { renderWithProviders } from '../../../../utils/test'
 import BuyNFTButtons from './BuyNFTButtons'
 import { Props } from './BuyNFTButtons.types'
@@ -49,6 +52,23 @@ jest.mock('../../../../modules/order/authorization', () => ({
   fetchListingAuthorization: jest.fn()
 }))
 
+// What the credits gate reads to know the MANA a listing costs. The conversion between the two stays real.
+jest.mock('decentraland-dapps/dist/lib/eth', () => ({
+  ...jest.requireActual<typeof import('decentraland-dapps/dist/lib/eth')>('decentraland-dapps/dist/lib/eth'),
+  getChainIdByNetwork: jest.fn()
+}))
+jest.mock('../../../../modules/trade/denomination', () => ({
+  ...jest.requireActual<typeof import('../../../../modules/trade/denomination')>('../../../../modules/trade/denomination'),
+  fetchTradePricing: jest.fn()
+}))
+jest.mock('../../../../modules/trade/manaRate', () => ({
+  ...jest.requireActual<typeof import('../../../../modules/trade/manaRate')>('../../../../modules/trade/manaRate'),
+  fetchManaUsdRate: jest.fn()
+}))
+
+const mockedGetChainIdByNetwork = getChainIdByNetwork as jest.MockedFunction<typeof getChainIdByNetwork>
+const mockedFetchTradePricing = fetchTradePricing as jest.MockedFunction<typeof fetchTradePricing>
+const mockedFetchManaUsdRate = fetchManaUsdRate as jest.MockedFunction<typeof fetchManaUsdRate>
 const mockedUseListingAuthorization = useListingAuthorization as jest.MockedFunction<typeof useListingAuthorization>
 const mockedFetchListingAuthorization = fetchListingAuthorization as jest.MockedFunction<typeof fetchListingAuthorization>
 
@@ -384,6 +404,98 @@ describe('when the page is opened in the mobile in-app view', () => {
 
     it('should not let the buyer check out', () => {
       expect(screen.getByRole('button')).toBeDisabled()
+    })
+  })
+
+  describe('and the listing is priced in USD', () => {
+    let peggedPricing: TradePricing
+
+    beforeEach(() => {
+      // $1.20, which at $0.05 per MANA costs 24 MANA.
+      mockProvidedAsset = { ...ITEM, price: '1200000000000000000', tradeId: 'a-usd-pegged-trade' } as unknown as Asset
+      peggedPricing = { denomination: PriceDenomination.USD_PEGGED, marketplaceAddress: '0xmarketplace' }
+      mockedGetChainIdByNetwork.mockReturnValue(ChainId.MATIC_MAINNET)
+      mockedFetchManaUsdRate.mockResolvedValue({ answer: 5000000n, decimals: 8 })
+    })
+
+    afterEach(() => {
+      mockedGetChainIdByNetwork.mockReset()
+      mockedFetchTradePricing.mockReset()
+      mockedFetchManaUsdRate.mockReset()
+    })
+
+    describe('and the credits balance covers the USD amount but not the MANA it costs', () => {
+      beforeEach(async () => {
+        credits = { totalCredits: '23000000000000000000' } as unknown as CreditsResponse
+        mockedFetchTradePricing.mockResolvedValueOnce(peggedPricing)
+        renderButtons('/?view=mobile-iap', { credits })
+        // Settles the price, so the assertion runs on the final answer and not on the pending one.
+        await act(async () => {
+          await new Promise(resolve => setTimeout(resolve, 0))
+        })
+      })
+
+      it('should not let the buyer check out', () => {
+        expect(screen.getByRole('button')).toBeDisabled()
+      })
+    })
+
+    describe('and the credits balance covers the MANA it costs', () => {
+      beforeEach(() => {
+        credits = { totalCredits: '24000000000000000000' } as unknown as CreditsResponse
+        mockedFetchTradePricing.mockResolvedValueOnce(peggedPricing)
+        renderButtons('/?view=mobile-iap', { credits })
+      })
+
+      it('should let the buyer check out', async () => {
+        await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+      })
+    })
+
+    describe('and the price is still being read', () => {
+      beforeEach(() => {
+        credits = { totalCredits: ITEM_PRICE } as unknown as CreditsResponse
+        mockedFetchTradePricing.mockReturnValueOnce(new Promise(() => undefined))
+        renderButtons('/?view=mobile-iap', { credits })
+      })
+
+      it('should not let the buyer check out yet', () => {
+        expect(screen.getByRole('button')).toBeDisabled()
+      })
+    })
+
+    describe('and the MANA rate cannot be read', () => {
+      beforeEach(async () => {
+        credits = { totalCredits: ITEM_PRICE } as unknown as CreditsResponse
+        mockedFetchTradePricing.mockResolvedValueOnce(peggedPricing)
+        mockedFetchManaUsdRate.mockReset()
+        mockedFetchManaUsdRate.mockRejectedValueOnce(new Error('No oracle'))
+        renderButtons('/?view=mobile-iap', { credits })
+        await act(async () => {
+          await new Promise(resolve => setTimeout(resolve, 0))
+        })
+      })
+
+      it('should not let the buyer check out', () => {
+        expect(screen.getByRole('button')).toBeDisabled()
+      })
+    })
+
+    describe('and it is the resale of an NFT', () => {
+      beforeEach(async () => {
+        credits = { totalCredits: '23000000000000000000' } as unknown as CreditsResponse
+        mockProvidedAsset = { ...ITEM, tokenId: '25' } as unknown as Asset
+        mockProvidedOrder = { id: 'an-order', price: '1200000000000000000', tradeId: 'a-usd-pegged-trade' } as Order
+        mockedFetchTradePricing.mockResolvedValueOnce(peggedPricing)
+        renderButtons('/?view=mobile-iap', { credits, assetType: AssetType.NFT, tokenId: '25' })
+        await act(async () => {
+          await new Promise(resolve => setTimeout(resolve, 0))
+        })
+      })
+
+      it('should not let the buyer check out with credits that only cover the USD amount', () => {
+        expect(screen.getByRole('button')).toBeDisabled()
+      })
     })
   })
 })

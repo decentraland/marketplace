@@ -1,9 +1,30 @@
+import { render, screen } from '@testing-library/react'
 import { BigNumber, ethers } from 'ethers'
-import { CatalogSortBy, Item } from '@dcl/schemas'
+import { CatalogSortBy, ChainId, Item, Network } from '@dcl/schemas'
+import { getChainIdByNetwork } from 'decentraland-dapps/dist/lib/eth'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import mintingIcon from '../../images/minting.png'
 import { BrowseOptions, SortBy } from '../../modules/routing/types'
+import { PriceDenomination, fetchTradePricing } from '../../modules/trade/denomination'
+import { fetchManaUsdRate } from '../../modules/trade/manaRate'
 import { getAlsoAvailableForMintingText, getAssetListingsRangeInfoText, getCatalogCardInformation, getListingsRangePrice } from './utils'
+
+jest.mock('decentraland-dapps/dist/lib/eth', () => ({
+  ...jest.requireActual<typeof import('decentraland-dapps/dist/lib/eth')>('decentraland-dapps/dist/lib/eth'),
+  getChainIdByNetwork: jest.fn()
+}))
+jest.mock('../../modules/trade/denomination', () => ({
+  ...jest.requireActual<typeof import('../../modules/trade/denomination')>('../../modules/trade/denomination'),
+  fetchTradePricing: jest.fn()
+}))
+jest.mock('../../modules/trade/manaRate', () => ({
+  ...jest.requireActual<typeof import('../../modules/trade/manaRate')>('../../modules/trade/manaRate'),
+  fetchManaUsdRate: jest.fn()
+}))
+
+const mockedGetChainIdByNetwork = getChainIdByNetwork as jest.MockedFunction<typeof getChainIdByNetwork>
+const mockedFetchTradePricing = fetchTradePricing as jest.MockedFunction<typeof fetchTradePricing>
+const mockedFetchManaUsdRate = fetchManaUsdRate as jest.MockedFunction<typeof fetchManaUsdRate>
 
 const applyRange = (appliedFilters: Pick<BrowseOptions, 'minPrice' | 'maxPrice' | 'sortBy'>) => {
   return (appliedFilters = {
@@ -14,6 +35,49 @@ const applyRange = (appliedFilters: Pick<BrowseOptions, 'minPrice' | 'maxPrice' 
 }
 
 describe('AssetCard utils', () => {
+  describe('when rendering the mint price next to a cheaper listing', () => {
+    let asset: Item
+
+    beforeEach(() => {
+      asset = { price: '2000000000000000000', network: Network.MATIC } as Item
+    })
+
+    afterEach(() => {
+      mockedGetChainIdByNetwork.mockReset()
+      mockedFetchTradePricing.mockReset()
+      mockedFetchManaUsdRate.mockReset()
+    })
+
+    describe('and the mint is priced in USD', () => {
+      beforeEach(async () => {
+        asset = { ...asset, tradeId: 'a-usd-pegged-trade' }
+        mockedGetChainIdByNetwork.mockReturnValue(ChainId.MATIC_MAINNET)
+        mockedFetchTradePricing.mockResolvedValueOnce({
+          denomination: PriceDenomination.USD_PEGGED,
+          marketplaceAddress: '0xmarketplace'
+        })
+        // $0.05 per MANA, so $2 costs 40 MANA.
+        mockedFetchManaUsdRate.mockResolvedValueOnce({ answer: 5000000n, decimals: 8 })
+        render(getAlsoAvailableForMintingText(asset))
+        await screen.findByTestId('pegged-mana-price')
+      })
+
+      it('should show the MANA the mint costs', () => {
+        expect(screen.getByTestId('pegged-mana-price')).toHaveTextContent('~40')
+      })
+    })
+
+    describe('and the mint has no trade behind it', () => {
+      beforeEach(() => {
+        render(getAlsoAvailableForMintingText(asset))
+      })
+
+      it('should show the listed price as MANA', () => {
+        expect(screen.getByText('2')).toBeInTheDocument()
+      })
+    })
+  })
+
   describe('getCatalogCardInformation', () => {
     let asset: Item
     let price: string

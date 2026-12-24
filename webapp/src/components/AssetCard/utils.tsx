@@ -6,7 +6,10 @@ import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import mintingIcon from '../../images/minting.png'
 import { getMinimumValueForFractionDigits } from '../../lib/mana'
 import { BrowseOptions, SortBy } from '../../modules/routing/types'
+import { PriceDenomination } from '../../modules/trade/denomination'
+import { useTradePricing } from '../../modules/trade/hooks'
 import { Mana } from '../Mana'
+import { PeggedManaPrice } from '../PeggedManaPrice'
 
 const formatter = Intl.NumberFormat('en', {
   notation: 'compact',
@@ -39,13 +42,30 @@ type CatalogCardInformation = {
   extraInformation: React.ReactElement | null
 }
 
+/** The mint price of a catalog row, converted to MANA first when the trade behind it is USD-pegged. */
+const MintPrice = ({ asset }: { asset: Item }) => {
+  const { denomination, marketplaceAddress } = useTradePricing(asset.tradeId)
+
+  return denomination === PriceDenomination.USD_PEGGED ? (
+    <PeggedManaPrice
+      usdWei={asset.price}
+      network={asset.network}
+      marketplaceAddress={marketplaceAddress}
+      size="small"
+      manaClassName="tiniMana"
+    />
+  ) : (
+    <Mana size="small" network={asset.network} className="tiniMana">
+      {formatWeiToAssetCard(asset.price)}
+    </Mana>
+  )
+}
+
 export function getAlsoAvailableForMintingText(asset: Item) {
   return (
     <span>
       {t('asset_card.also_minting')}:&nbsp;
-      <Mana size="small" network={asset.network} className="tiniMana">
-        {formatWeiToAssetCard(asset.price)}
-      </Mana>
+      <MintPrice asset={asset} />
     </span>
   )
 }
@@ -81,14 +101,13 @@ function getIsMintPriceInRange(asset: Item, appliedFilters: Pick<BrowseOptions, 
 }
 
 /**
- * NOTE — catalog rows cannot say which unit their price is in.
+ * NOTE — only the mint price of a catalog row says which unit it is in.
  *
- * The prices below (`asset.price`, `asset.minPrice`, `asset.minListingPrice`, `asset.maxListingPrice`)
- * come from `/v1/catalog`, whose rows carry neither a denomination flag nor a `tradeId`, so unlike the
- * item/order surfaces there is nothing here to resolve a USD-pegged listing against. `minPrice` and the
- * listing range are worse still: they are cross-listing aggregates, so a mixed set of MANA and
- * USD-pegged listings cannot be expressed as one price in one unit at all. Both need the API to
- * denominate these fields (or expose the trade asset type) before the card can render them honestly.
+ * `asset.price` comes with the `tradeId` of the mint, so it can be resolved like any other listing.
+ * `asset.minPrice`, `asset.minListingPrice` and `asset.maxListingPrice` cannot: they are cross-listing
+ * aggregates with no trade behind them, so a mixed set of MANA and USD-pegged listings cannot be expressed
+ * as one price in one unit at all, and the comparisons below are between raw amounts. The API has to
+ * denominate these fields before the card can compare them honestly.
  */
 export function getCatalogCardInformation(
   asset: Item,
