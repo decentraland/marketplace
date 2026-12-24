@@ -199,6 +199,11 @@
   margin: unset;
 }
 
+/* A converted price lays its MANA out as a flex item, where the header margins would push the stock out of view. */
+.AvailableForMintPopup .containerRow .ui.header.dcl.mana {
+  margin: 0;
+}
+
 .AvailableForMintPopup .containerRow {
   display: flex;
   flex-direction: row;

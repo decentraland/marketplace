@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useHistory, useLocation } from 'react-router-dom'
-import { Order } from '@dcl/schemas'
+import { Network, Order } from '@dcl/schemas'
 import { getAnalytics } from 'decentraland-dapps/dist/modules/analytics/utils'
+import { CreditsResponse } from 'decentraland-dapps/dist/modules/credits/types'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { Button, Loader } from 'decentraland-ui'
 import { config } from '../../../../config'
@@ -13,6 +14,7 @@ import { ListingAuthorizationStatus, fetchListingAuthorization } from '../../../
 import { useListingAuthorization } from '../../../../modules/order/hooks'
 import { getBasename } from '../../../../modules/routing/basename'
 import { locations } from '../../../../modules/routing/locations'
+import { useCheckoutPriceInMana } from '../../../../modules/trade/hooks'
 import { getTransakPurchase, isTransakSupported } from '../../../../modules/transak/utils'
 import * as events from '../../../../utils/events'
 import { AssetProvider } from '../../../AssetProvider'
@@ -51,6 +53,35 @@ const AutoOpenCheckout = ({
   }, [asset, order, onOpen, listingAuthorization])
 
   return null
+}
+
+// The credits balance is in MANA wei while `price` is USD wei on a USD-pegged listing, so they are only
+// compared once the trade has said the price is in MANA. Until then, or when it cannot be read, there is no
+// amount the balance is known to cover and the checkout stays closed.
+//
+// It also stays closed on a USD-pegged listing, whatever the balance: `CreditsService` only takes the price of
+// a trade from its ERC20 asset, so it caps the credits of a pegged one at 0 and the purchase always reverts.
+const CreditsCheckoutButton = ({
+  price,
+  network,
+  tradeId,
+  credits,
+  onClick
+}: {
+  price: string
+  network: Network
+  tradeId?: string
+  credits: CreditsResponse | null
+  onClick: () => void
+}) => {
+  const { manaWei, isUSDPegged } = useCheckoutPriceInMana(price, network, tradeId)
+  const canPayWithCredits = !!credits && !isUSDPegged && manaWei !== null && BigInt(credits.totalCredits) >= BigInt(manaWei)
+
+  return (
+    <Button primary fluid className={styles.buyWithCryptoButton} disabled={!canPayWithCredits} onClick={onClick}>
+      <span>{t('asset_page.actions.checkout')}</span>
+    </Button>
+  )
 }
 
 const BuyNFTButtons = ({
@@ -165,19 +196,16 @@ const BuyNFTButtons = ({
               )
             }
 
-            const assetPrice = !isNFT(asset) ? asset.price : order!.price
-            const hasEnoughCredits = !!credits && BigInt(credits.totalCredits) >= BigInt(assetPrice)
+            const { price, tradeId } = isNFT(asset) ? order! : asset
 
             return withAutoOpen(
-              <Button
-                primary
-                fluid
-                className={styles.buyWithCryptoButton}
-                disabled={!hasEnoughCredits}
+              <CreditsCheckoutButton
+                price={price}
+                network={asset.network}
+                tradeId={tradeId}
+                credits={credits}
                 onClick={() => handleBuyWithCrypto(asset, order)}
-              >
-                <span>{t('asset_page.actions.checkout')}</span>
-              </Button>
+              />
             )
           }
 
