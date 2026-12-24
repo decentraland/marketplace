@@ -207,7 +207,7 @@ export const BuyWithCryptoModal = (props: Props) => {
         console.log('error: ', error)
       }
     })()
-  }, [crossChainProvider, wallet])
+  }, [crossChainProvider])
 
   // when providerTokens are loaded and there's no selected token or the token selected if from another network
   useEffect(() => {

@@ -6,6 +6,7 @@ import { CrossChainProvider, NATIVE_TOKEN, Route, Token } from 'decentraland-tra
 import { ContractName, getContract } from 'decentraland-transactions'
 import { NFT } from '../../../modules/nft/types'
 import {
+  ROUTE_REFRESH_INTERVAL,
   useShouldUseCrossChainProvider,
   useNameMintingGasCost,
   useTokenBalance,
@@ -661,6 +662,7 @@ describe('when using the cross-chain route hook', () => {
   let wallet: Wallet
   let crossChainProvider: CrossChainProvider
   let resolveRoute: Record<string, (route: Route) => void>
+  let rejectRoute: Record<string, (error: Error) => void>
 
   const buildRoute = (fromAmount: string) =>
     ({
@@ -697,12 +699,17 @@ describe('when using the cross-chain route hook', () => {
     providerTokens = [mana, usdc, eth]
     wallet = { address: '0x2', network: Network.ETHEREUM } as Wallet
     resolveRoute = {}
+    rejectRoute = {}
     crossChainProvider = {
       isLibInitialized: () => true,
       getFromAmount: jest.fn().mockResolvedValue('1'),
-      getRegisterNameRoute: jest
-        .fn()
-        .mockImplementation(({ fromToken }: { fromToken: string }) => new Promise(resolve => (resolveRoute[fromToken] = resolve)))
+      getRegisterNameRoute: jest.fn().mockImplementation(
+        ({ fromToken }: { fromToken: string }) =>
+          new Promise((resolve, reject) => {
+            resolveRoute[fromToken] = resolve
+            rejectRoute[fromToken] = reject
+          })
+      )
     } as unknown as CrossChainProvider
   })
 
@@ -734,7 +741,75 @@ describe('when using the cross-chain route hook', () => {
     })
   })
 
-  describe('and the user goes back to a payment that needs no route', () => {
+  describe('and the route of the previously selected token fails while the one of the current token loads', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      hook.rerender({ selectedToken: eth })
+      await waitFor(() => expect(resolveRoute[eth.address]).toBeDefined())
+      await act(() => Promise.resolve(rejectRoute[usdc.address](new Error('No route'))))
+    })
+
+    it('should not report the route as failed', () => {
+      expect(result.current.routeFailed).toBe(false)
+    })
+
+    it('should still be fetching the route of the current token', () => {
+      expect(result.current.isFetchingRoute).toBe(true)
+    })
+  })
+
+  describe('and a background refresh fails', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+    let route: Route
+    let stopRefreshing: () => void
+
+    beforeEach(async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      route = buildRoute('5000000')
+      result = renderRouteHook().result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      await act(() => Promise.resolve(resolveRoute[usdc.address](route)))
+      jest.spyOn(Date, 'now').mockReturnValue(Date.now() + ROUTE_REFRESH_INTERVAL)
+      stopRefreshing = result.current.keepRouteFresh()
+      await waitFor(() => expect(crossChainProvider.getRegisterNameRoute).toHaveBeenCalledTimes(2))
+      await act(() => Promise.resolve(rejectRoute[usdc.address](new Error('No route'))))
+    })
+
+    afterEach(() => {
+      stopRefreshing()
+      jest.restoreAllMocks()
+    })
+
+    it('should not report the route as failed', () => {
+      expect(result.current.routeFailed).toBe(false)
+    })
+
+    it('should keep the current route', () => {
+      expect(result.current.route).toBe(route)
+    })
+  })
+
+  describe('and the user goes back to a payment that needs no route once the route arrived', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      await act(() => Promise.resolve(resolveRoute[usdc.address](buildRoute('5000000'))))
+      hook.rerender({ selectedToken: mana })
+    })
+
+    it('should not return a route', () => {
+      expect(result.current.route).toBeUndefined()
+    })
+  })
+
+  describe('and the user goes back to a payment that needs no route while it loads', () => {
     let result: ReturnType<typeof renderRouteHook>['result']
 
     beforeEach(async () => {

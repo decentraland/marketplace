@@ -1552,6 +1552,51 @@ describe('BuyWithCryptoModal', () => {
       })
     })
 
+    describe('and the wallet is read again while the purchase is being confirmed', () => {
+      beforeEach(async () => {
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ isBuyingAsset: true })
+        rendered.updateProps({ isBuyingAsset: true, wallet: { ...modalProps.wallet } as Wallet })
+        await advanceTime(0)
+      })
+
+      it('should not get another route', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+
+      it('should keep showing the amount being bought', () => {
+        expect(rendered.getAllByText(/1\.11/).length).toBeGreaterThan(0)
+      })
+    })
+
+    describe('and the user cancels the purchase once the route has expired', () => {
+      beforeEach(async () => {
+        rendered.updateProps({ isBuyingAsset: true })
+        await advanceTime(ROUTE_MAX_AGE)
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ isBuyingAsset: false })
+        await advanceTime(0)
+      })
+
+      it('should buy with a new route when the user tries again', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+      })
+    })
+
+    describe('and the user cancels the purchase before the refresh interval elapses', () => {
+      beforeEach(async () => {
+        rendered.updateProps({ isBuyingAsset: true })
+        await advanceTime(ROUTE_REFRESH_INTERVAL - 1000)
+        rendered.updateProps({ isBuyingAsset: false })
+        await advanceTime(0)
+      })
+
+      it('should not get another route yet', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+    })
+
     describe('and the purchase starts while a refresh is loading', () => {
       beforeEach(async () => {
         let resolveRefresh: (route: Route) => void = () => undefined
@@ -1567,8 +1612,10 @@ describe('BuyWithCryptoModal', () => {
     })
 
     describe('and the page is hidden when the refresh interval elapses', () => {
+      let hiddenSpy: jest.SpyInstance
+
       beforeEach(async () => {
-        jest.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        hiddenSpy = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true)
         await advanceTime(ROUTE_REFRESH_INTERVAL)
       })
 
@@ -1578,6 +1625,19 @@ describe('BuyWithCryptoModal', () => {
 
       it('should not get another route', () => {
         expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+
+      describe('and the user comes back to the page', () => {
+        beforeEach(async () => {
+          getRouteMock.mockResolvedValueOnce(secondRoute)
+          hiddenSpy.mockReturnValue(false)
+          fireEvent(document, new Event('visibilitychange'))
+          await advanceTime(0)
+        })
+
+        it('should show the amount of a new route', () => {
+          expect(rendered.getAllByText(/2\.22/).length).toBeGreaterThan(0)
+        })
       })
     })
 

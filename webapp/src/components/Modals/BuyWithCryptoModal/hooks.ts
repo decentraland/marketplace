@@ -430,13 +430,13 @@ const useCrossChainRoute = (
           return
         }
         console.error('Error while getting Route: ', error)
-        getAnalytics()?.track(events.ERROR_GETTING_ROUTE, {
-          error,
-          selectedToken,
-          selectedChain
-        })
-        // A failed refresh keeps the current route, which can't be executed once it expires
+        // A failed refresh goes unnoticed: it keeps the current route, which can't be executed once it expires
         if (!isBackgroundRefresh) {
+          getAnalytics()?.track(events.ERROR_GETTING_ROUTE, {
+            error,
+            selectedToken,
+            selectedChain
+          })
           setRouteFailed(true)
         }
       } finally {
@@ -445,7 +445,8 @@ const useCrossChainRoute = (
         }
       }
     },
-    [crossChainProvider, price, providerTokens, selectedChain, selectedToken, wallet]
+    // Only the address of the wallet: the object is a new one each time the balances are read
+    [crossChainProvider, price, providerTokens, selectedChain, selectedToken, wallet?.address]
   )
 
   const isRouteExpired = useCallback(() => Date.now() - routeFetchedAt.current >= ROUTE_MAX_AGE, [])
@@ -454,14 +455,25 @@ const useCrossChainRoute = (
 
   const keepRouteFresh = useCallback(() => {
     let refreshAbortController: AbortController | undefined
-    const interval = setInterval(() => {
+    const refresh = () => {
       if (!document.hidden) {
         void calculateRoute(true)
         refreshAbortController = abortControllerRef.current
       }
-    }, ROUTE_REFRESH_INTERVAL)
+    }
+    // Makes up for the refreshes missed during a purchase that was cancelled, or while the page was hidden
+    const refreshIfOverdue = () => {
+      if (Date.now() - routeFetchedAt.current >= ROUTE_REFRESH_INTERVAL) {
+        refresh()
+      }
+    }
+
+    refreshIfOverdue()
+    const interval = setInterval(refresh, ROUTE_REFRESH_INTERVAL)
+    document.addEventListener('visibilitychange', refreshIfOverdue)
     return () => {
       clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshIfOverdue)
       // Only the refresh: by now the current request can be another one, like the one of refetchRoute
       refreshAbortController?.abort()
     }
