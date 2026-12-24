@@ -135,14 +135,15 @@ export const BuyWithCryptoModal = (props: Props) => {
   const isCreditsTransaction = useMemo(() => useCredits && hasCredits, [useCredits, hasCredits])
 
   // For credits transactions, no route is fetched (it's calculated on backend when "Buy Now" is clicked)
-  const { route, fromAmount, routeFeeCost, routeTotalUSDCost, isFetchingRoute, routeFailed } = onGetCrossChainRoute(
-    selectedToken,
-    selectedChain,
-    providerTokens,
-    crossChainProvider,
-    wallet,
-    !!isCreditsTransaction
-  )
+  const { route, fromAmount, routeFeeCost, routeTotalUSDCost, isFetchingRoute, routeFailed, isRouteExpired, refetchRoute, keepRouteFresh } =
+    onGetCrossChainRoute(selectedToken, selectedChain, providerTokens, crossChainProvider, wallet, !!isCreditsTransaction)
+
+  // Keep the quote fresh while the buyer reads it, but not once they're confirming the purchase
+  useEffect(() => {
+    if (route && !isBuyingAsset && !isLoadingAuthorization) {
+      return keepRouteFresh()
+    }
+  }, [route, isBuyingAsset, isLoadingAuthorization, keepRouteFresh])
 
   useEffect(() => {
     const initializeCrossChainProvider = async () => {
@@ -288,9 +289,14 @@ export const BuyWithCryptoModal = (props: Props) => {
 
   const handleCrossChainBuy = useCallback(() => {
     if (route && crossChainProvider && crossChainProvider.isLibInitialized()) {
+      // Get a new quote instead of buying with an expired one, so the buyer sees the new amounts and confirms again
+      if (isRouteExpired()) {
+        refetchRoute()
+        return
+      }
       onBuyCrossChain(route)
     }
-  }, [crossChainProvider, onBuyCrossChain, route])
+  }, [crossChainProvider, onBuyCrossChain, route, isRouteExpired, refetchRoute])
 
   const renderSwitchNetworkButton = useCallback(() => {
     return (

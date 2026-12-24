@@ -16,7 +16,9 @@ import { getOnChainTrade } from '../../../utils/trades'
 import { estimateBuyNftGas, estimateMintNftGas, estimateNameMintingGas, formatPrice, getShouldUseMetaTx, getTokenBalance } from './utils'
 
 export const NATIVE_TOKEN = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
-const ROUTE_FETCH_INTERVAL = 10000000 // 10 secs
+// Squid asks for a new quote every 20 seconds, and sends each one with an expiry of 30.
+export const ROUTE_REFRESH_INTERVAL = 20 * 1000
+export const ROUTE_MAX_AGE = 30 * 1000
 
 export const useShouldUseCrossChainProvider = (selectedToken: Token, assetNetwork: Network) => {
   return useMemo(
@@ -339,7 +341,12 @@ export type CrossChainRoute = {
   routeTotalUSDCost: number | undefined
   isFetchingRoute: boolean
   routeFailed: boolean
-  refetchRoute?: () => void
+  /** Whether the quote is too old to be executed. */
+  isRouteExpired: () => boolean
+  /** Drops the current quote and gets a new one, going through the loading state. */
+  refetchRoute: () => void
+  /** Replaces the quote every ROUTE_REFRESH_INTERVAL, without a loading state, until the returned function is called. */
+  keepRouteFresh: () => () => void
 }
 
 const useCrossChainRoute = (
@@ -364,58 +371,101 @@ const useCrossChainRoute = (
   const [fromAmount, setFromAmount] = useState<string>()
   const [route, setRoute] = useState<Route>()
   const abortControllerRef = useRef(new AbortController())
+  const routeFetchedAt = useRef(0)
   const destinationChainMANAContractAddress = useMemo(() => getContract(ContractName.MANAToken, assetChainId).address, [assetChainId])
 
-  const calculateRoute = useCallback(async () => {
-    abortControllerRef.current = new AbortController()
-    const abortController = abortControllerRef.current
-    const signal = abortController.signal
-    const providerMANA = providerTokens.find(t => t.address.toLocaleLowerCase() === destinationChainMANAContractAddress.toLocaleLowerCase())
-    if (!crossChainProvider || !crossChainProvider.isLibInitialized() || !wallet || !providerMANA) {
-      return
-    }
-    try {
-      setRoute(undefined)
-      setIsFetchingRoute(true)
-      setRouteFailed(false)
-      const fromAmountParams = {
-        fromToken: selectedToken,
-        toAmount: ethers.utils.formatEther(price),
-        toToken: providerMANA
-      }
-      const fromAmount = Number(await crossChainProvider.getFromAmount(fromAmountParams)).toFixed(6)
-      setFromAmount(fromAmount)
-
-      const fromAmountWei = ethers.utils.parseUnits(fromAmount.toString(), selectedToken.decimals).toString()
-
-      const route: RouteResponse | undefined = await getRoute(
-        wallet.address,
-        fromAmountWei,
-        selectedChain,
-        selectedToken.address,
-        crossChainProvider
+  const calculateRoute = useCallback(
+    async (isBackgroundRefresh = false) => {
+      // Only the latest request is allowed to change what the buyer sees
+      abortControllerRef.current.abort()
+      abortControllerRef.current = new AbortController()
+      const signal = abortControllerRef.current.signal
+      const providerMANA = providerTokens.find(
+        t => t.address.toLocaleLowerCase() === destinationChainMANAContractAddress.toLocaleLowerCase()
       )
-
-      if (route && !signal.aborted) {
-        setRoute(route)
-        // decentraland-transactions may bump fromAmount internally to guarantee
-        // route.estimate.toAmountMin >= destination price after cross-chain
-        // swap slippage, so reflect the actual amount in the UI.
-        const actualFromAmount = ethers.utils.formatUnits(route.route.params.fromAmount, selectedToken.decimals)
-        setFromAmount(Number(actualFromAmount).toFixed(6))
+      if (!crossChainProvider || !crossChainProvider.isLibInitialized() || !wallet || !providerMANA) {
+        return
       }
-    } catch (error) {
-      console.error('Error while getting Route: ', error)
-      getAnalytics()?.track(events.ERROR_GETTING_ROUTE, {
-        error,
-        selectedToken,
-        selectedChain
-      })
-      setRouteFailed(true)
-    } finally {
-      setIsFetchingRoute(false)
+      try {
+        if (!isBackgroundRefresh) {
+          setRoute(undefined)
+          setIsFetchingRoute(true)
+          setRouteFailed(false)
+        }
+        const fromAmountParams = {
+          fromToken: selectedToken,
+          toAmount: ethers.utils.formatEther(price),
+          toToken: providerMANA
+        }
+        const fromAmount = Number(await crossChainProvider.getFromAmount(fromAmountParams)).toFixed(6)
+        if (signal.aborted) {
+          return
+        }
+        // While refreshing, the amount on screen has to stay the one of the route that would be executed
+        if (!isBackgroundRefresh) {
+          setFromAmount(fromAmount)
+        }
+
+        const fromAmountWei = ethers.utils.parseUnits(fromAmount.toString(), selectedToken.decimals).toString()
+
+        const route: RouteResponse | undefined = await getRoute(
+          wallet.address,
+          fromAmountWei,
+          selectedChain,
+          selectedToken.address,
+          crossChainProvider
+        )
+
+        if (route && !signal.aborted) {
+          routeFetchedAt.current = Date.now()
+          setRoute(route)
+          // decentraland-transactions may bump fromAmount internally to guarantee
+          // route.estimate.toAmountMin >= destination price after cross-chain
+          // swap slippage, so reflect the actual amount in the UI.
+          const actualFromAmount = ethers.utils.formatUnits(route.route.params.fromAmount, selectedToken.decimals)
+          setFromAmount(Number(actualFromAmount).toFixed(6))
+        }
+      } catch (error) {
+        if (signal.aborted) {
+          return
+        }
+        console.error('Error while getting Route: ', error)
+        getAnalytics()?.track(events.ERROR_GETTING_ROUTE, {
+          error,
+          selectedToken,
+          selectedChain
+        })
+        // A failed refresh keeps the current route, which can't be executed once it expires
+        if (!isBackgroundRefresh) {
+          setRouteFailed(true)
+        }
+      } finally {
+        if (!signal.aborted) {
+          setIsFetchingRoute(false)
+        }
+      }
+    },
+    [crossChainProvider, price, providerTokens, selectedChain, selectedToken, wallet]
+  )
+
+  const isRouteExpired = useCallback(() => Date.now() - routeFetchedAt.current >= ROUTE_MAX_AGE, [])
+
+  const refetchRoute = useCallback(() => void calculateRoute(), [calculateRoute])
+
+  const keepRouteFresh = useCallback(() => {
+    let refreshAbortController: AbortController | undefined
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        void calculateRoute(true)
+        refreshAbortController = abortControllerRef.current
+      }
+    }, ROUTE_REFRESH_INTERVAL)
+    return () => {
+      clearInterval(interval)
+      // Only the refresh: by now the current request can be another one, like the one of refetchRoute
+      refreshAbortController?.abort()
     }
-  }, [crossChainProvider, price, providerTokens, selectedChain, selectedToken, wallet])
+  }, [calculateRoute])
 
   const useMetaTx = useMemo(() => {
     return (
@@ -424,30 +474,13 @@ const useCrossChainRoute = (
     )
   }, [destinationChainMANAContractAddress, selectedChain, selectedToken, wallet])
 
-  // Refresh the route every ROUTE_FETCH_INTERVAL
-  useEffect(() => {
-    let interval: NodeJS.Timeout | undefined = undefined
-    if (route) {
-      if (interval) {
-        clearInterval(interval)
-      }
-
-      interval = setInterval(() => {
-        return calculateRoute()
-      }, ROUTE_FETCH_INTERVAL)
-    }
-    return () => {
-      if (interval) {
-        clearInterval(interval)
-      }
-    }
-  }, [calculateRoute, route])
-
   // Refresh the route every time the selected token changes
   useEffect(() => {
-    // Abort previous request
-    const abortController = abortControllerRef.current
-    abortController.abort()
+    // Abort the previous request and forget its route, which is for another payment
+    abortControllerRef.current.abort()
+    setRoute(undefined)
+    setIsFetchingRoute(false)
+    setRouteFailed(false)
 
     if (!useMetaTx) {
       const isBuyingL1WithOtherTokenThanEthereumMANA =
@@ -466,7 +499,6 @@ const useCrossChainRoute = (
         void calculateRoute()
       }
     }
-    setRouteFailed(false)
   }, [useMetaTx, selectedToken, selectedChain, assetChainId, calculateRoute])
 
   const routeFeeCost = useMemo(() => {
@@ -512,6 +544,9 @@ const useCrossChainRoute = (
     routeFeeCost,
     routeTotalUSDCost,
     isFetchingRoute,
-    routeFailed
+    routeFailed,
+    isRouteExpired,
+    refetchRoute,
+    keepRouteFresh
   }
 }

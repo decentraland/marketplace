@@ -1,10 +1,18 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import ethersModule, { BigNumber, ethers } from 'ethers'
 import { ChainId, Network, Order, Item } from '@dcl/schemas'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet'
-import { NATIVE_TOKEN, Token } from 'decentraland-transactions/crossChain'
+import { CrossChainProvider, NATIVE_TOKEN, Route, Token } from 'decentraland-transactions/crossChain'
+import { ContractName, getContract } from 'decentraland-transactions'
 import { NFT } from '../../../modules/nft/types'
-import { useShouldUseCrossChainProvider, useNameMintingGasCost, useTokenBalance, useBuyNftGasCost, useMintingNftGasCost } from './hooks'
+import {
+  useShouldUseCrossChainProvider,
+  useNameMintingGasCost,
+  useTokenBalance,
+  useBuyNftGasCost,
+  useMintingNftGasCost,
+  useCrossChainNameMintingRoute
+} from './hooks'
 import { estimateBuyNftGas, estimateMintNftGas, estimateNameMintingGas } from './utils'
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-explicit-any
@@ -641,6 +649,108 @@ describe('when using the use token balance hook', () => {
         expect(result.current.isFetchingBalance).toBe(false)
       })
       expect(result.current.tokenBalance).toEqual(BigNumber.from(3232))
+    })
+  })
+})
+
+describe('when using the cross-chain route hook', () => {
+  let mana: Token
+  let usdc: Token
+  let eth: Token
+  let providerTokens: Token[]
+  let wallet: Wallet
+  let crossChainProvider: CrossChainProvider
+  let resolveRoute: Record<string, (route: Route) => void>
+
+  const buildRoute = (fromAmount: string) =>
+    ({
+      route: { estimate: { gasCosts: [{ amount: '0', token: { symbol: 'ETH', decimals: 18 } }], feeCosts: [] }, params: { fromAmount } }
+    }) as unknown as Route
+
+  const renderRouteHook = () =>
+    renderHook(
+      ({ selectedToken }) =>
+        useCrossChainNameMintingRoute(
+          'aName',
+          '100000000000000000000',
+          ChainId.ETHEREUM_MAINNET,
+          selectedToken,
+          ChainId.ETHEREUM_MAINNET,
+          providerTokens,
+          crossChainProvider,
+          wallet,
+          false
+        ),
+      { initialProps: { selectedToken: usdc } }
+    )
+
+  beforeEach(() => {
+    const chainId = ChainId.ETHEREUM_MAINNET.toString()
+    mana = {
+      symbol: 'MANA',
+      address: getContract(ContractName.MANAToken, ChainId.ETHEREUM_MAINNET).address,
+      chainId,
+      decimals: 18
+    } as Token
+    usdc = { symbol: 'USDC', address: '0x1', chainId, decimals: 6 } as Token
+    eth = { symbol: 'ETH', address: NATIVE_TOKEN, chainId, decimals: 18 } as Token
+    providerTokens = [mana, usdc, eth]
+    wallet = { address: '0x2', network: Network.ETHEREUM } as Wallet
+    resolveRoute = {}
+    crossChainProvider = {
+      isLibInitialized: () => true,
+      getFromAmount: jest.fn().mockResolvedValue('1'),
+      getRegisterNameRoute: jest
+        .fn()
+        .mockImplementation(({ fromToken }: { fromToken: string }) => new Promise(resolve => (resolveRoute[fromToken] = resolve)))
+    } as unknown as CrossChainProvider
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+  })
+
+  describe('and the route of the previously selected token arrives after the one of the current token', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+    let ethRoute: Route
+
+    beforeEach(async () => {
+      ethRoute = buildRoute('30000000000000000')
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      hook.rerender({ selectedToken: eth })
+      await waitFor(() => expect(resolveRoute[eth.address]).toBeDefined())
+      await act(() => Promise.resolve(resolveRoute[eth.address](ethRoute)))
+      await act(() => Promise.resolve(resolveRoute[usdc.address](buildRoute('5000000'))))
+    })
+
+    it('should return the route of the current token', () => {
+      expect(result.current.route).toBe(ethRoute)
+    })
+
+    it('should return the amount of the current token', () => {
+      expect(result.current.fromAmount).toBe('0.030000')
+    })
+  })
+
+  describe('and the user goes back to a payment that needs no route', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      hook.rerender({ selectedToken: mana })
+      await act(() => Promise.resolve(resolveRoute[usdc.address](buildRoute('5000000'))))
+    })
+
+    it('should not return a route', () => {
+      expect(result.current.route).toBeUndefined()
+    })
+
+    it('should not be fetching a route', () => {
+      expect(result.current.isFetchingRoute).toBe(false)
     })
   })
 })
