@@ -407,6 +407,44 @@ describe('when the page is opened in the mobile in-app view', () => {
     })
   })
 
+  describe('and the listing is priced in MANA by a trade', () => {
+    beforeEach(() => {
+      credits = { totalCredits: ITEM_PRICE } as unknown as CreditsResponse
+      mockProvidedAsset = { ...ITEM, tradeId: 'a-mana-trade' } as unknown as Asset
+      mockedGetChainIdByNetwork.mockReturnValue(ChainId.MATIC_MAINNET)
+    })
+
+    afterEach(() => {
+      mockedGetChainIdByNetwork.mockReset()
+      mockedFetchTradePricing.mockReset()
+    })
+
+    describe('and the credits balance covers the price', () => {
+      beforeEach(() => {
+        mockedFetchTradePricing.mockResolvedValueOnce({ denomination: PriceDenomination.MANA, marketplaceAddress: '0xmarketplace' })
+        renderButtons('/?view=mobile-iap', { credits })
+      })
+
+      it('should let the buyer check out', async () => {
+        await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+      })
+    })
+
+    describe('and the trade cannot be read', () => {
+      beforeEach(async () => {
+        mockedFetchTradePricing.mockResolvedValueOnce({ denomination: PriceDenomination.MANA, marketplaceAddress: null })
+        renderButtons('/?view=mobile-iap', { credits })
+        await act(async () => {
+          await new Promise(resolve => setTimeout(resolve, 0))
+        })
+      })
+
+      it('should not let the buyer check out', () => {
+        expect(screen.getByRole('button')).toBeDisabled()
+      })
+    })
+  })
+
   describe('and the listing is priced in USD', () => {
     let peggedPricing: TradePricing
 
@@ -441,14 +479,17 @@ describe('when the page is opened in the mobile in-app view', () => {
     })
 
     describe('and the credits balance covers the MANA it costs', () => {
-      beforeEach(() => {
+      beforeEach(async () => {
         credits = { totalCredits: '24000000000000000000' } as unknown as CreditsResponse
         mockedFetchTradePricing.mockResolvedValueOnce(peggedPricing)
         renderButtons('/?view=mobile-iap', { credits })
+        await act(async () => {
+          await new Promise(resolve => setTimeout(resolve, 0))
+        })
       })
 
-      it('should let the buyer check out', async () => {
-        await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+      it('should not let the buyer check out, as credits cannot settle a USD price', () => {
+        expect(screen.getByRole('button')).toBeDisabled()
       })
     })
 

@@ -55,9 +55,12 @@ const AutoOpenCheckout = ({
   return null
 }
 
-// The credits balance is in MANA wei while `price` is USD wei on a USD-pegged listing, so the two are only
-// compared once the price is resolved to MANA — the same figure the checkout charges. Until then, or when it
-// cannot be resolved, there is no amount the balance is known to cover and the checkout stays closed.
+// The credits balance is in MANA wei while `price` is USD wei on a USD-pegged listing, so they are only
+// compared once the trade has said the price is in MANA. Until then, or when it cannot be read, there is no
+// amount the balance is known to cover and the checkout stays closed.
+//
+// It also stays closed on a USD-pegged listing, whatever the balance: `CreditsService` only takes the price of
+// a trade from its ERC20 asset, so it caps the credits of a pegged one at 0 and the purchase always reverts.
 const CreditsCheckoutButton = ({
   price,
   network,
@@ -71,11 +74,11 @@ const CreditsCheckoutButton = ({
   credits: CreditsResponse | null
   onClick: () => void
 }) => {
-  const { manaWei } = useCheckoutPriceInMana(price, network, tradeId)
-  const hasEnoughCredits = !!credits && manaWei !== null && BigInt(credits.totalCredits) >= BigInt(manaWei)
+  const { manaWei, isUSDPegged } = useCheckoutPriceInMana(price, network, tradeId)
+  const canPayWithCredits = !!credits && !isUSDPegged && manaWei !== null && BigInt(credits.totalCredits) >= BigInt(manaWei)
 
   return (
-    <Button primary fluid className={styles.buyWithCryptoButton} disabled={!hasEnoughCredits} onClick={onClick}>
+    <Button primary fluid className={styles.buyWithCryptoButton} disabled={!canPayWithCredits} onClick={onClick}>
       <span>{t('asset_page.actions.checkout')}</span>
     </Button>
   )

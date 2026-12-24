@@ -23,7 +23,7 @@ const AssetCardContainer: React.FC<ContainerProps> = ({ asset, order, isManager,
   // The trade behind the price, when there is one: its received asset type is the only thing that says
   // whether `price` is MANA wei or USD wei (see modules/trade/denomination). Item prices come straight
   // off the asset; NFT prices come off the active order, so the order has to be kept, not just its
-  // price. Catalog rows deliberately get `undefined` — see the note in AssetCard.
+  // price. Catalog rows carry the trade of their mint price only — see the note in utils.
   const { price, priceTradeId } = useMemo(() => {
     if (order) return { price: null, priceTradeId: undefined }
     const activeOrder = getActiveOrder(asset, orders) || undefined
