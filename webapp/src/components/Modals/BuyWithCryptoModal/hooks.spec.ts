@@ -1,10 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import ethersModule, { BigNumber, ethers } from 'ethers'
 import { ChainId, Network, Order, Item } from '@dcl/schemas'
+import { getAnalytics } from 'decentraland-dapps/dist/modules/analytics'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet'
 import { CrossChainProvider, NATIVE_TOKEN, Route, Token } from 'decentraland-transactions/crossChain'
 import { ContractName, getContract } from 'decentraland-transactions'
 import { NFT } from '../../../modules/nft/types'
+import * as events from '../../../utils/events'
 import {
   ROUTE_REFRESH_INTERVAL,
   useShouldUseCrossChainProvider,
@@ -50,6 +52,11 @@ jest.mock('./utils', () => {
     estimateBuyNftGas: jest.fn()
   }
 })
+
+jest.mock('decentraland-dapps/dist/modules/analytics', () => ({
+  ...jest.requireActual<typeof import('decentraland-dapps/dist/modules/analytics')>('decentraland-dapps/dist/modules/analytics'),
+  getAnalytics: jest.fn()
+}))
 
 jest.mock('decentraland-dapps/dist/lib', () => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-return
@@ -661,6 +668,7 @@ describe('when using the cross-chain route hook', () => {
   let providerTokens: Token[]
   let wallet: Wallet
   let crossChainProvider: CrossChainProvider
+  let track: jest.Mock
   let resolveRoute: Record<string, (route: Route) => void>
   let rejectRoute: Record<string, (error: Error) => void>
 
@@ -698,6 +706,8 @@ describe('when using the cross-chain route hook', () => {
     eth = { symbol: 'ETH', address: NATIVE_TOKEN, chainId, decimals: 18 } as Token
     providerTokens = [mana, usdc, eth]
     wallet = { address: '0x2', network: Network.ETHEREUM } as Wallet
+    track = jest.fn()
+    ;(getAnalytics as jest.Mock).mockReturnValue({ track })
     resolveRoute = {}
     rejectRoute = {}
     crossChainProvider = {
@@ -714,7 +724,31 @@ describe('when using the cross-chain route hook', () => {
   })
 
   afterEach(() => {
+    ;(getAnalytics as jest.Mock).mockReset()
     jest.clearAllMocks()
+  })
+
+  describe('and the route fails', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      result = renderRouteHook().result
+      await waitFor(() => expect(rejectRoute[usdc.address]).toBeDefined())
+      await act(() => Promise.resolve(rejectRoute[usdc.address](new Error('No route'))))
+    })
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('should report the route as failed', () => {
+      expect(result.current.routeFailed).toBe(true)
+    })
+
+    it('should track the error', () => {
+      expect(track).toHaveBeenCalledWith(events.ERROR_GETTING_ROUTE, expect.objectContaining({ selectedToken: usdc }))
+    })
   })
 
   describe('and the route of the previously selected token arrives after the one of the current token', () => {
@@ -790,6 +824,10 @@ describe('when using the cross-chain route hook', () => {
 
     it('should keep the current route', () => {
       expect(result.current.route).toBe(route)
+    })
+
+    it('should not track an error the user does not see', () => {
+      expect(track).not.toHaveBeenCalled()
     })
   })
 

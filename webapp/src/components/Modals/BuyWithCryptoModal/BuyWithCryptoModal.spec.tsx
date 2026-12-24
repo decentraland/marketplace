@@ -1569,6 +1569,41 @@ describe('BuyWithCryptoModal', () => {
       })
     })
 
+    describe('and the user changes the account while a refresh is loading', () => {
+      beforeEach(async () => {
+        getRouteMock.mockReturnValueOnce(new Promise(() => undefined))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ wallet: { ...modalProps.wallet, address: '0x2' } as Wallet })
+        await advanceTime(0)
+      })
+
+      it('should buy with the route of the new account', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+      })
+    })
+
+    describe('and the user changes the account after a refresh failed', () => {
+      beforeEach(async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined)
+        getRouteMock.mockRejectedValueOnce(new Error('Too many quote requests'))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ wallet: { ...modalProps.wallet, address: '0x2' } as Wallet })
+        await advanceTime(0)
+      })
+
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('should buy with the route of the new account', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+      })
+    })
+
     describe('and the user cancels the purchase once the route has expired', () => {
       beforeEach(async () => {
         rendered.updateProps({ isBuyingAsset: true })

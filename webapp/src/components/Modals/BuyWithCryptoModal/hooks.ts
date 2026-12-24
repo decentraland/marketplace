@@ -490,6 +490,7 @@ const useCrossChainRoute = (
   useEffect(() => {
     // Abort the previous request and forget its route, which is for another payment
     abortControllerRef.current.abort()
+    routeFetchedAt.current = Infinity // Without a route there's nothing to refresh, even if the last one was overdue
     setRoute(undefined)
     setIsFetchingRoute(false)
     setRouteFailed(false)
