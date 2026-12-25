@@ -141,6 +141,26 @@ export function getListingUnavailableToast(): Omit<Toast, 'id'> {
   }
 }
 
+export function getListingChangedToast(): Omit<Toast, 'id'> {
+  return {
+    type: ToastType.ERROR,
+    title: t('toast.listing_changed.title'),
+    body: <p>{t('toast.listing_changed.body')}</p>,
+    icon: <Icon size="big" name="exclamation circle" />,
+    closable: true
+  }
+}
+
+export function getItemChangedToast(): Omit<Toast, 'id'> {
+  return {
+    type: ToastType.ERROR,
+    title: t('toast.item_changed.title'),
+    body: <p>{t('toast.item_changed.body')}</p>,
+    icon: <Icon size="big" name="exclamation circle" />,
+    closable: true
+  }
+}
+
 export function getClaimNameWithCreditsRouteUnavailableToast(): Omit<Toast, 'id'> {
   return {
     type: ToastType.ERROR,

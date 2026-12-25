@@ -10,6 +10,7 @@ import { formatDistanceToNow } from '../../lib/date'
 import { formatWeiMANA } from '../../lib/mana'
 import { AssetType } from '../../modules/asset/types'
 import { getAssetName, isNFT } from '../../modules/asset/utils'
+import { useAcceptBidError } from '../../modules/bid/hooks'
 import { getAcceptBidStatus, getError } from '../../modules/bid/selectors'
 import { getAcceptBidAuthorizationOptions, isBidTrade } from '../../modules/bid/utils'
 import { useERC721ContractName } from '../../modules/contract/hooks'
@@ -46,6 +47,7 @@ const Bid = (props: Props) => {
   const history = useHistory()
   const [showConfirmationModal, setShowConfirmationModal] = useState(false)
   const targetContractLabel = useERC721ContractName(bid.contractAddress, bid.chainId)
+  const { acceptBidError, clearAcceptBidError } = useAcceptBidError()
 
   const isArchived = archivedBidIds.includes(bid.id)
   const isBidder = !!wallet && addressEquals(wallet.address, bid.bidder)
@@ -65,7 +67,10 @@ const Bid = (props: Props) => {
     }
   }, [bid, targetContractLabel, onAccept])
 
-  const handleAccept = () => setShowConfirmationModal(true)
+  const handleAccept = () => {
+    clearAcceptBidError()
+    setShowConfirmationModal(true)
+  }
 
   return (
     <>
@@ -181,7 +186,7 @@ const Bid = (props: Props) => {
                 onCancel={() => setShowConfirmationModal(false)}
                 loading={isAcceptingBid || isLoadingAuthorization}
                 disabled={isAcceptingBid || isLoadingAuthorization}
-                error={authorizationError}
+                error={authorizationError || acceptBidError}
               />
             )
           }

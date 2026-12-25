@@ -2,6 +2,7 @@ import { all, takeEvery, put, select } from 'redux-saga/effects'
 import { showToast, hideAllToasts } from 'decentraland-dapps/dist/modules/toast/actions'
 import { toastSaga as baseToastSaga } from 'decentraland-dapps/dist/modules/toast/sagas'
 import { TRANSACTION_ACTION_FLAG, getTransactionHref } from 'decentraland-dapps/dist/modules/transaction'
+import { ITEM_CHANGED_ERROR, LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { PLACE_BID_SUCCESS, PlaceBidSuccessAction } from '../bid/actions'
 import { CLAIM_NAME_SUCCESS } from '../ens/actions'
 import {
@@ -19,8 +20,10 @@ import {
 import { getIsBidsOffChainEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
 import {
   BUY_ITEM_CROSS_CHAIN_SUCCESS,
+  BUY_ITEM_FAILURE,
   BUY_ITEM_WITH_CARD_FAILURE,
   BuyItemCrossChainSuccessAction,
+  BuyItemFailureAction,
   FETCH_ITEMS_CANCELLED_ERROR_MESSAGE,
   FETCH_ITEMS_FAILURE,
   FetchItemsFailureAction
@@ -45,6 +48,8 @@ import {
   getNameClaimSuccessToast,
   getExecuteOrderFailureToast,
   getListingUnavailableToast,
+  getListingChangedToast,
+  getItemChangedToast,
   getFetchAssetsFailureToast,
   getLandClaimedBackSuccessToast,
   getListingRemoveSuccessToast,
@@ -78,6 +83,7 @@ function* successToastSagas() {
   yield takeEvery(BUY_ITEM_WITH_CARD_FAILURE, handleBuyNFTWithCardFailure)
   yield takeEvery(EXECUTE_ORDER_WITH_CARD_FAILURE, handleBuyNFTWithCardFailure)
   yield takeEvery(EXECUTE_ORDER_FAILURE, handleExecuteOrderFailure)
+  yield takeEvery(BUY_ITEM_FAILURE, handleBuyItemFailure)
   yield takeEvery(FETCH_ITEMS_FAILURE, handleFetchAssetsFailure)
   yield takeEvery(FETCH_NFTS_FAILURE, handleFetchAssetsFailure)
   yield takeEvery(toastDispatchableActionsChannel, handleToastTryAgainActionChannel)
@@ -132,8 +138,20 @@ function* handleBuyNFTWithCardFailure() {
 function* handleExecuteOrderFailure(action: ExecuteOrderFailureAction) {
   const { silent, error } = action.payload
   if (!silent) {
-    const toast = error === LISTING_UNAVAILABLE_ERROR ? getListingUnavailableToast() : getExecuteOrderFailureToast()
+    const toast =
+      error === LISTING_UNAVAILABLE_ERROR
+        ? getListingUnavailableToast()
+        : error === LISTING_CHANGED_ERROR
+          ? getListingChangedToast()
+          : getExecuteOrderFailureToast()
     yield put(showToast(toast, 'bottom center'))
+  }
+}
+
+// Only this failure has a toast: buying an item had none, and every other failure keeps that behaviour.
+function* handleBuyItemFailure(action: BuyItemFailureAction) {
+  if (action.payload.error === ITEM_CHANGED_ERROR) {
+    yield put(showToast(getItemChangedToast(), 'bottom center'))
   }
 }
 

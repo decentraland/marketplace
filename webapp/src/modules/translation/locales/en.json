@@ -635,6 +635,7 @@
     "not_enough_mana_on_bid_placed": "You don't have enough MANA to pay for this bid",
     "invalid_fingerprint_on_bid_placed": "This asset has been modified since this bid was made and it's not valid anymore unless you update it",
     "item_not_available": "There is no longer stock available for this item",
+    "changed_since_reviewed": "This bid can't be accepted here. It doesn't match what is shown: it may pay in a unit other than MANA, or it may have changed since you reviewed it.",
     "created_at": "Created"
   },
   "transaction_history": {
@@ -1186,6 +1187,14 @@
     "listing_unavailable": {
       "title": "Listing no longer available",
       "body": "The seller no longer allows this item to be transferred, so it can't be bought right now. Please try another listing."
+    },
+    "listing_changed": {
+      "title": "Listing changed",
+      "body": "This listing is no longer the one you reviewed, so nothing was bought. Please reload the page and try again."
+    },
+    "item_changed": {
+      "title": "Item changed",
+      "body": "This item's listing is no longer the one you reviewed, so nothing was bought. Please reload the page and try again."
     },
     "contract_account": {
       "title": "Not supported",

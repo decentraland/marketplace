@@ -11,6 +11,7 @@ import { formatWeiMANA } from '../../../../lib/mana'
 import { isStolenNFT } from '../../../../lib/stolenNfts'
 import { AssetType } from '../../../../modules/asset/types'
 import { getAssetName, isNFT } from '../../../../modules/asset/utils'
+import { useAcceptBidError } from '../../../../modules/bid/hooks'
 import { getAcceptBidStatus, getError } from '../../../../modules/bid/selectors'
 import { getAcceptBidAuthorizationOptions } from '../../../../modules/bid/utils'
 import { useERC721ContractName } from '../../../../modules/contract/hooks'
@@ -49,6 +50,7 @@ export function BidsTableContent({
   const assetOwner = isNFT(asset) ? asset.owner : asset.creator
   const isStolen = isStolenNFT(asset)
   const targetContractLabel = useERC721ContractName(asset.contractAddress, asset.chainId)
+  const { acceptBidError, clearAcceptBidError } = useAcceptBidError()
 
   const [showConfirmationModal, setShowConfirmationModal] = useState<{
     display: boolean
@@ -76,7 +78,15 @@ export function BidsTableContent({
           if (cancel) return
           setTotal(total)
           setBids(
-            formatDataToTable(results, bid => setShowConfirmationModal({ display: true, bid }), isStolen ? null : address, isMobileOrTablet)
+            formatDataToTable(
+              results,
+              bid => {
+                clearAcceptBidError()
+                setShowConfirmationModal({ display: true, bid })
+              },
+              isStolen ? null : address,
+              isMobileOrTablet
+            )
           )
           setTotalPages(Math.ceil(total / ROWS_PER_PAGE))
         })
@@ -173,7 +183,7 @@ export function BidsTableContent({
                 onCancel={() => setShowConfirmationModal({ display: false, bid: null })}
                 loading={isAcceptingBid || isLoadingAuthorization}
                 disabled={isAcceptingBid || isLoadingAuthorization}
-                error={authorizationError}
+                error={authorizationError || acceptBidError}
               />
             )
           }
