@@ -22,6 +22,7 @@ import { closeAllModals } from 'decentraland-dapps/dist/modules/modal/actions'
 import { TradeService } from 'decentraland-dapps/dist/modules/trades/TradeService'
 import { getAddress } from 'decentraland-dapps/dist/modules/wallet/selectors'
 import { ContractName, getContract } from 'decentraland-transactions'
+import { LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { Asset } from '../asset/types'
 import { getIsCreditsEnabled } from '../features/selectors'
 import { resolveCheckoutPriceInMana } from '../trade/checkoutPrice'
@@ -146,7 +147,7 @@ const mockTrade: Trade = {
   sent: [
     {
       assetType: TradeAssetType.ERC721,
-      contractAddress: '0x7ad72b9f944ea9793cf4055d88f81138cc2c63a0',
+      contractAddress: '0x0000000000000000000000000000000000000123',
       tokenId: '1',
       extra: ''
     }
@@ -155,7 +156,7 @@ const mockTrade: Trade = {
     {
       assetType: TradeAssetType.ERC20,
       contractAddress: '0x7ad72b9f944ea9793cf4055d88f81138cc2c63a0',
-      amount: '2000000000000000000',
+      amount: '1000000000000000000',
       extra: '',
       beneficiary: '0x0000000000000000000000000000000000000123'
     }
@@ -324,6 +325,29 @@ describe('when handling the open transak action', () => {
               expect(Transak.prototype.openWidget).not.toHaveBeenCalled()
             })
         })
+      })
+    })
+
+    describe('and the trade is not the one behind the order', () => {
+      it.each<[string, Trade]>([
+        ['asks for another price', { ...mockTrade, received: [{ ...mockTrade.received[0], amount: '1' } as Trade['received'][0]] }],
+        ['gives another token', { ...mockTrade, sent: [{ ...mockTrade.sent[0], tokenId: '2' } as Trade['sent'][0]] }],
+        ['was signed by another address', { ...mockTrade, signer: '0x0000000000000000000000000000000000000456' }]
+      ])('should fail without opening the widget when it %s', (_description, trade) => {
+        return expectSaga(transakSaga, () => undefined)
+          .provide([
+            [select(getWallet), mockWallet],
+            [select(getAddress), mockWallet.address],
+            [select(getIsCreditsEnabled), false],
+            [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+            [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei: mockOrder.price, isUSDPegged: false }]
+          ])
+          .dispatch(openTransak(mockAsset, mockOrder))
+          .put(openTransakFailure(LISTING_CHANGED_ERROR))
+          .run({ silenceTimeout: true, timeout: 500 })
+          .then(() => {
+            expect(Transak.prototype.openWidget).not.toHaveBeenCalled()
+          })
       })
     })
 

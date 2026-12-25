@@ -23,6 +23,7 @@ import { config } from '../../config'
 import { API_SIGNER } from '../../lib/api'
 import { isErrorWithMessage } from '../../lib/error'
 import { isStolenNFT, isStolenToken, STOLEN_NFT_BUY_ERROR } from '../../lib/stolenNfts'
+import { assertTradeOfItem } from '../../utils/reviewedTrade'
 import { fetchSmartWearableRequiredPermissionsRequest } from '../asset/actions'
 import { buyAssetWithCard } from '../asset/utils'
 import { getIsCreditsEnabled } from '../features/selectors'
@@ -219,6 +220,9 @@ export function* itemSaga(getIdentity: () => AuthIdentity | undefined) {
         if (item.tradeId) {
           // Use credits for marketplace trade
           const trade: Trade = yield call([tradeService, 'fetchTrade'], item.tradeId)
+          // The trade is read by id, after the buyer reviewed the item. Use it only if it is the trade
+          // behind that item: the same item, for the same price.
+          assertTradeOfItem(trade, item)
           txHash = yield call([creditsService, 'useCreditsMarketplace'], trade, wallet.address, credits.credits)
         } else {
           // Use credits for collection store
@@ -229,6 +233,8 @@ export function* itemSaga(getIdentity: () => AuthIdentity | undefined) {
       } else if (item.tradeId) {
         // Regular trade acceptance without credits
         const trade: Trade = yield call([tradeService, 'fetchTrade'], item.tradeId)
+        // Same check as on the credits path above.
+        assertTradeOfItem(trade, item)
         txHash = yield call([tradeService, 'accept'], trade, wallet.address)
       } else {
         // Regular collection store purchase without credits

@@ -19,6 +19,7 @@ import { ContractName, ErrorCode, getContract } from 'decentraland-transactions'
 import { NetworkGatewayType } from 'decentraland-ui'
 import { API_SIGNER } from '../../lib/api'
 import { STOLEN_NFT_BUY_ERROR, STOLEN_NFT_KEYS } from '../../lib/stolenNfts'
+import { LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { buyAssetWithCard, BUY_NFTS_WITH_CARD_EXPLANATION_POPUP_KEY } from '../asset/utils'
 import { getIsCreditsEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
 import { waitForFeatureFlagsToBeLoaded } from '../features/utils'
@@ -177,8 +178,12 @@ describe('when handling the execute order request action', () => {
     let mockCredits: CreditsResponse
 
     beforeEach(() => {
+      nft = { ...nft, tokenId: '123' }
       order = {
         ...order,
+        tokenId: '123',
+        owner: '0x00000000000000000000000000000000000000aa',
+        chainId: ChainId.ETHEREUM_SEPOLIA,
         tradeId: uuidv4()
       }
 
@@ -203,7 +208,7 @@ describe('when handling the execute order request action', () => {
         contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.ETHEREUM_SEPOLIA).address,
         id: order.tradeId!,
         createdAt: Date.now(),
-        signer: wallet.address,
+        signer: order.owner,
         signature: '0x324234',
         type: 'public_nft_order',
         network: Network.ETHEREUM,
@@ -218,8 +223,16 @@ describe('when handling the execute order request action', () => {
           externalChecks: [],
           signerSignatureIndex: 0
         },
-        sent: [],
-        received: []
+        sent: [{ assetType: TradeAssetType.ERC721, contractAddress: order.contractAddress, tokenId: order.tokenId, extra: '' }],
+        received: [
+          {
+            assetType: TradeAssetType.ERC20,
+            contractAddress: getContract(ContractName.MANAToken, ChainId.ETHEREUM_SEPOLIA).address,
+            amount: order.price,
+            extra: '',
+            beneficiary: order.owner
+          }
+        ]
       } as Trade
     })
 
@@ -829,7 +842,14 @@ describe('when accepting an off-chain order for an estate', () => {
 
   beforeEach(() => {
     estateNft = { ...nft, category: NFTCategory.ESTATE, contractAddress: '0xestate', tokenId: '6503' } as NFT
-    estateOrder = { ...order, contractAddress: '0xestate', tokenId: '6503', tradeId: uuidv4() } as Order
+    estateOrder = {
+      ...order,
+      contractAddress: '0xestate',
+      tokenId: '6503',
+      owner: wallet.address,
+      chainId: ChainId.ETHEREUM_SEPOLIA,
+      tradeId: uuidv4()
+    } as Order
     baseTrade = {
       id: estateOrder.tradeId!,
       signer: wallet.address,
@@ -849,7 +869,15 @@ describe('when accepting an off-chain order for an estate', () => {
         externalChecks: [],
         signerSignatureIndex: 0
       },
-      received: []
+      received: [
+        {
+          assetType: TradeAssetType.ERC20,
+          contractAddress: getContract(ContractName.MANAToken, ChainId.ETHEREUM_SEPOLIA).address,
+          amount: estateOrder.price,
+          extra: '',
+          beneficiary: wallet.address
+        }
+      ]
     } as unknown as Trade
   })
 
@@ -920,6 +948,159 @@ describe('when accepting an off-chain order for an estate', () => {
           .dispatch(executeOrderRequest(estateOrder, estateNft, reviewedFingerprint))
           .run({ silenceTimeout: true })
       })
+    })
+  })
+})
+
+describe('when accepting an off-chain order', () => {
+  const seller = '0x00000000000000000000000000000000000000Aa'
+  const manaAddress = getContract(ContractName.MANAToken, ChainId.ETHEREUM_SEPOLIA).address
+  let tradedNft: NFT
+  let tradedOrder: Order
+  let trade: Trade
+  let mockCredits: CreditsResponse
+
+  beforeEach(() => {
+    tradedNft = { ...nft, contractAddress: '0x00000000000000000000000000000000000000C1', tokenId: '6503' } as NFT
+    tradedOrder = {
+      ...order,
+      contractAddress: tradedNft.contractAddress,
+      tokenId: tradedNft.tokenId,
+      owner: seller,
+      chainId: ChainId.ETHEREUM_SEPOLIA,
+      tradeId: uuidv4()
+    } as Order
+    trade = {
+      id: tradedOrder.tradeId!,
+      signer: seller.toLowerCase(),
+      signature: '0x1',
+      type: 'public_nft_order',
+      network: Network.ETHEREUM,
+      chainId: ChainId.ETHEREUM_SEPOLIA,
+      contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.ETHEREUM_SEPOLIA).address,
+      createdAt: Date.now(),
+      checks: {
+        expiration: Date.now() + 100000000000,
+        effective: Date.now(),
+        uses: 1,
+        salt: '0x',
+        allowedRoot: '0x',
+        contractSignatureIndex: 0,
+        externalChecks: [],
+        signerSignatureIndex: 0
+      },
+      sent: [{ assetType: TradeAssetType.ERC721, contractAddress: tradedOrder.contractAddress.toLowerCase(), tokenId: '6503', extra: '' }],
+      received: [
+        { assetType: TradeAssetType.ERC20, contractAddress: manaAddress, amount: tradedOrder.price, extra: '', beneficiary: seller }
+      ]
+    } as unknown as Trade
+    mockCredits = {
+      totalCredits: 200000000000,
+      credits: [
+        {
+          id: '1',
+          amount: '200000000000',
+          availableAmount: '200000000000',
+          contract: '0x123',
+          expiresAt: '1000',
+          season: 1,
+          signature: '123',
+          timestamp: '1000',
+          userAddress: wallet.address
+        }
+      ]
+    }
+  })
+
+  describe('and the trade is the one behind the order', () => {
+    it('should accept the trade', () => {
+      return expectSaga(orderSaga, tradeService)
+        .provide([
+          [matchers.call.fn(waitForFeatureFlagsToBeLoaded), true],
+          [select(getIsOffchainPublicNFTOrdersEnabled), true],
+          [select(getWallet), wallet],
+          [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+          [matchers.call.fn(TradeService.prototype.accept), Promise.resolve(txHash)]
+        ])
+        .call.fn(TradeService.prototype.accept)
+        .put(executeOrderTransactionSubmitted(tradedOrder, tradedNft, txHash))
+        .dispatch(executeOrderRequest(tradedOrder, tradedNft))
+        .run({ silenceTimeout: true })
+    })
+  })
+
+  describe('and the trade is priced in USD for the amount of the order', () => {
+    beforeEach(() => {
+      trade = { ...trade, received: [{ ...trade.received[0], assetType: TradeAssetType.USD_PEGGED_MANA }] } as Trade
+    })
+
+    it('should accept the trade', () => {
+      return expectSaga(orderSaga, tradeService)
+        .provide([
+          [matchers.call.fn(waitForFeatureFlagsToBeLoaded), true],
+          [select(getIsOffchainPublicNFTOrdersEnabled), true],
+          [select(getWallet), wallet],
+          [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+          [matchers.call.fn(TradeService.prototype.accept), Promise.resolve(txHash)]
+        ])
+        .call.fn(TradeService.prototype.accept)
+        .put(executeOrderTransactionSubmitted(tradedOrder, tradedNft, txHash))
+        .dispatch(executeOrderRequest(tradedOrder, tradedNft))
+        .run({ silenceTimeout: true })
+    })
+  })
+
+  describe.each<[string, (trade: Trade) => Trade]>([
+    ['asks for another price', t => ({ ...t, received: [{ ...t.received[0], amount: '1' }] }) as Trade],
+    ['gives another token', t => ({ ...t, sent: [{ ...t.sent[0], tokenId: '6504' }] }) as Trade],
+    [
+      'gives a token of another contract',
+      t => ({ ...t, sent: [{ ...t.sent[0], contractAddress: '0x00000000000000000000000000000000000000C2' }] })
+    ],
+    [
+      'is paid in another token',
+      t => ({ ...t, received: [{ ...t.received[0], contractAddress: '0x00000000000000000000000000000000000000C3' }] })
+    ],
+    ['was signed by another address', t => ({ ...t, signer: '0x00000000000000000000000000000000000000Bb' })],
+    ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
+    ['gives a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0], tokenId: '6504' }] }) as Trade],
+    ['asks for a second asset', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })],
+    ['gives nothing', t => ({ ...t, sent: [] })]
+  ])('and the trade %s', (_description, change) => {
+    beforeEach(() => {
+      trade = change(trade)
+    })
+
+    it('should fail without accepting the trade', () => {
+      return expectSaga(orderSaga, tradeService)
+        .provide([
+          [matchers.call.fn(waitForFeatureFlagsToBeLoaded), true],
+          [select(getIsOffchainPublicNFTOrdersEnabled), true],
+          [select(getWallet), wallet],
+          [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+          [matchers.call.fn(TradeService.prototype.accept), Promise.resolve(txHash)]
+        ])
+        .not.call.fn(TradeService.prototype.accept)
+        .put(executeOrderFailure(tradedOrder, tradedNft, LISTING_CHANGED_ERROR))
+        .dispatch(executeOrderRequest(tradedOrder, tradedNft))
+        .run({ silenceTimeout: true })
+    })
+
+    it('should fail without spending credits on the trade', () => {
+      return expectSaga(orderSaga, tradeService)
+        .provide([
+          [matchers.call.fn(waitForFeatureFlagsToBeLoaded), true],
+          [select(getIsOffchainPublicNFTOrdersEnabled), true],
+          [select(getWallet), wallet],
+          [select(getIsCreditsEnabled), true],
+          [select(getCredits, wallet.address), mockCredits],
+          [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+          [matchers.call.fn(CreditsService.prototype.useCreditsMarketplace), Promise.resolve(txHash)]
+        ])
+        .not.call.fn(CreditsService.prototype.useCreditsMarketplace)
+        .put(executeOrderFailure(tradedOrder, tradedNft, LISTING_CHANGED_ERROR, undefined, false))
+        .dispatch(executeOrderRequest(tradedOrder, tradedNft, undefined, false, true))
+        .run({ silenceTimeout: true })
     })
   })
 })

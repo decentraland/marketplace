@@ -12,6 +12,7 @@ import { API_SIGNER } from '../../../lib/api'
 import { NFT } from '../../../modules/nft/types'
 import { MARKETPLACE_SERVER_URL } from '../../../modules/vendor/decentraland'
 import * as events from '../../../utils/events'
+import { assertTradeOfItem, assertTradeOfOrder } from '../../../utils/reviewedTrade'
 import { getOnChainTrade } from '../../../utils/trades'
 import { estimateBuyNftGas, estimateMintNftGas, estimateNameMintingGas, formatPrice, getShouldUseMetaTx, getTokenBalance } from './utils'
 
@@ -216,6 +217,8 @@ export const useCrossChainMintNftRoute = (
         },
         fetchTradeData: async () => {
           const trade = await new TradeService(API_SIGNER, MARKETPLACE_SERVER_URL, () => undefined).fetchTrade(item.tradeId as string)
+          // The route is built around this trade, so it has to be the one behind the item being reviewed.
+          assertTradeOfItem(trade, item)
           return {
             marketplaceAddress: trade.contract,
             onChainTrade: getOnChainTrade(trade, fromAddress)
@@ -265,6 +268,8 @@ export const useCrossChainBuyNftRoute = (
                 const trade = await new TradeService(API_SIGNER, MARKETPLACE_SERVER_URL, () => undefined).fetchTrade(
                   order.tradeId as string
                 )
+                // The route is built around this trade, so it has to be the one behind the order being reviewed.
+                assertTradeOfOrder(trade, order)
                 return {
                   marketplaceAddress: trade.contract,
                   onChainTrade: getOnChainTrade(trade, wallet.address)

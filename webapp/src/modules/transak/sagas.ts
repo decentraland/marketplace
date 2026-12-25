@@ -15,6 +15,7 @@ import { AuthIdentity } from 'decentraland-crypto-fetch'
 import { ContractName, getContract, getContractName } from 'decentraland-transactions'
 import { config } from '../../config'
 import { API_SIGNER } from '../../lib/api'
+import { assertTradeOfItem, assertTradeOfOrder, LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { getOnChainTrade } from '../../utils/trades'
 import { getAssetImage, isNFT } from '../asset/utils'
 import { getIsCreditsEnabled } from '../features/selectors'
@@ -83,6 +84,17 @@ export function* transakSaga(getIdentity: () => AuthIdentity | undefined) {
         // credits route goes through the CreditsManager and needs neither.
         const tradeService = new TradeService(API_SIGNER, MARKETPLACE_SERVER_URL, () => undefined)
         const trade: Trade = yield call([tradeService, 'fetchTrade'], tradeId)
+
+        // The trade is read by id, after the buyer reviewed the listing. Use it only if it is the trade
+        // behind that order or item.
+        if (isNFT(asset)) {
+          if (!order) {
+            throw new Error(LISTING_CHANGED_ERROR)
+          }
+          assertTradeOfOrder(trade, order)
+        } else {
+          assertTradeOfItem(trade, asset)
+        }
 
         // if credits are enabled and useCredits is true, we need to use credits
         if (useCredits && credits) {

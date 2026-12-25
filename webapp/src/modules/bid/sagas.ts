@@ -6,6 +6,7 @@ import { waitForTx } from 'decentraland-dapps/dist/modules/transaction/utils'
 import { t } from 'decentraland-dapps/dist/modules/translation/utils'
 import { isErrorWithMessage } from '../../lib/error'
 import { isStolenNFT, isStolenToken, STOLEN_NFT_BID_ERROR, STOLEN_NFT_SELL_ERROR } from '../../lib/stolenNfts'
+import { assertTradeOfBid } from '../../utils/reviewedTrade'
 import { isNFT } from '../asset/utils'
 import { getContract } from '../contract/selectors'
 import { getNft } from '../nft/selectors'
@@ -93,6 +94,9 @@ export function* bidSaga(bidService: BidService, tradeService: TradeService) {
       if (bidUtils.isBidTrade(bid)) {
         // Offchain bid with tradeId
         const trade: Trade = yield call([tradeService, 'fetchTrade'], bid.tradeId)
+        // The trade is read by id, after the seller reviewed the bid. Accept it only if it is the trade
+        // behind that bid: the same asset, from the same bidder, for the same price.
+        assertTradeOfBid(trade, bid)
         txHash = yield call([tradeService, 'accept'], trade, wallet.address)
       } else {
         // Legacy onchain bid without tradeId
