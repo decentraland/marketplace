@@ -186,7 +186,7 @@ describe('when handling the buy items request action', () => {
       }
 
       trade = {
-        contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.ETHEREUM_SEPOLIA).address,
+        contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.MATIC_MAINNET).address,
         id: itemWithTrade.tradeId!,
         createdAt: Date.now(),
         signer: wallet.address,
@@ -237,7 +237,13 @@ describe('when handling the buy items request action', () => {
       ],
       ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
       ['mints a second item', t => ({ ...t, sent: [...t.sent, { ...t.sent[0], itemId: '2' }] }) as Trade],
-      ['asks for a second payment', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })]
+      ['asks for a second payment', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })],
+      ['settles on a contract that is not a marketplace', t => ({ ...t, contract: '0x00000000000000000000000000000000000000C4' })],
+      [
+        'settles on the marketplace of another chain',
+        t => ({ ...t, contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.ETHEREUM_SEPOLIA).address })
+      ],
+      ['has no contract', t => ({ ...t, contract: undefined }) as unknown as Trade]
     ])('and the trade %s', (_description, change) => {
       beforeEach(() => {
         trade = change(trade)
@@ -273,22 +279,52 @@ describe('when handling the buy items request action', () => {
       })
     })
 
-    describe('and the trade is priced in USD for the amount of the item', () => {
+    describe.each<[string, TradeAssetType, boolean | undefined, boolean]>([
+      ['MANA and the item was reviewed in MANA', TradeAssetType.ERC20, false, true],
+      ['MANA and the item was reviewed in USD', TradeAssetType.ERC20, true, false],
+      ['MANA and the unit that was reviewed is not known', TradeAssetType.ERC20, undefined, true],
+      ['USD and the item was reviewed in USD', TradeAssetType.USD_PEGGED_MANA, true, true],
+      ['USD and the item was reviewed in MANA', TradeAssetType.USD_PEGGED_MANA, false, false],
+      ['USD and the unit that was reviewed is not known', TradeAssetType.USD_PEGGED_MANA, undefined, true]
+    ])('and the trade is priced in %s', (_description, assetType, isUSDPegged, isAccepted) => {
+      beforeEach(() => {
+        trade = { ...trade, received: [{ ...trade.received[0], assetType }] } as Trade
+      })
+
+      it(isAccepted ? 'should send an accept trade tx' : 'should fail without accepting the trade', () => {
+        const saga = expectSaga(itemSaga, getIdentity).provide([
+          [select(getWallet), wallet],
+          [select(getIsCreditsEnabled), false],
+          [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+          [matchers.call.fn(TradeService.prototype.accept), Promise.resolve(txHash)]
+        ])
+        return (
+          isAccepted
+            ? saga.call.fn(TradeService.prototype.accept).put(buyItemSuccess(wallet.chainId, txHash, itemWithTrade))
+            : saga.not.call.fn(TradeService.prototype.accept).put(buyItemFailure(ITEM_CHANGED_ERROR))
+        )
+          .dispatch(buyItemRequest(itemWithTrade, false, isUSDPegged))
+          .run({ silenceTimeout: true })
+      })
+    })
+
+    describe('and the trade is priced in USD, the item was reviewed in MANA and credits are used', () => {
       beforeEach(() => {
         trade = { ...trade, received: [{ ...trade.received[0], assetType: TradeAssetType.USD_PEGGED_MANA }] } as Trade
       })
 
-      it('should send an accept trade tx', () => {
+      it('should fail without spending credits on the trade', () => {
         return expectSaga(itemSaga, getIdentity)
           .provide([
             [select(getWallet), wallet],
-            [select(getIsCreditsEnabled), false],
+            [select(getIsCreditsEnabled), true],
+            [select(getCredits, wallet.address), { ...mockCredits, totalCredits: Number(itemWithTrade.price) + 1000 }],
             [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
-            [matchers.call.fn(TradeService.prototype.accept), Promise.resolve(txHash)]
+            [matchers.call.fn(CreditsService.prototype.useCreditsMarketplace), Promise.resolve(txHash)]
           ])
-          .call.fn(TradeService.prototype.accept)
-          .put(buyItemSuccess(wallet.chainId, txHash, itemWithTrade))
-          .dispatch(buyItemRequest(itemWithTrade))
+          .not.call.fn(CreditsService.prototype.useCreditsMarketplace)
+          .put(buyItemFailure(ITEM_CHANGED_ERROR))
+          .dispatch(buyItemRequest(itemWithTrade, true, false))
           .run({ silenceTimeout: true })
       })
     })

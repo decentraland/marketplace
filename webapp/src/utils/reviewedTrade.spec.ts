@@ -18,6 +18,9 @@ const anotherContract = '0x00000000000000000000000000000000000000C2'
 const seller = '0x00000000000000000000000000000000000000Aa'
 const bidder = '0x00000000000000000000000000000000000000Bb'
 const anotherAddress = '0x00000000000000000000000000000000000000Dd'
+const anotherVersion = getContract(ContractName.OffChainMarketplaceV3, ChainId.MATIC_MAINNET).address
+const marketplaceOfAnotherChain = getContract(ContractName.OffChainMarketplaceV2, ChainId.ETHEREUM_MAINNET).address
+const legacyMarketplace = getContract(ContractName.MarketplaceV2, ChainId.MATIC_MAINNET).address
 
 type Change = (trade: Trade) => Trade
 
@@ -54,6 +57,20 @@ const withReceived =
   (change: Record<string, unknown>): Change =>
   trade =>
     ({ ...trade, received: [{ ...trade.received[0], ...change }] }) as Trade
+const withContract =
+  (contract: unknown): Change =>
+  trade =>
+    ({ ...trade, contract }) as Trade
+
+// A trade that differs from the expected one only in the contract it settles on.
+const otherContracts: [string, Change][] = [
+  ['settles on a contract that is not a marketplace', withContract(anotherContract)],
+  ['settles on the marketplace of another chain', withContract(marketplaceOfAnotherChain)],
+  ['settles on a contract of its chain that is not an off-chain marketplace', withContract(legacyMarketplace)],
+  ['settles on the MANA contract', withContract(mana)],
+  ['has an empty contract', withContract('')],
+  ['has no contract', withContract(undefined)]
+]
 
 describe('when checking that a trade is the one behind an order', () => {
   let order: Order
@@ -79,27 +96,57 @@ describe('when checking that a trade is the one behind an order', () => {
   })
 
   describe('and the trade gives the token of the order for its price in MANA', () => {
-    it('should accept it, whatever the case of the addresses', () => {
-      expect(isTradeOfOrder(trade, order)).toBe(true)
-      expect(() => assertTradeOfOrder(trade, order)).not.toThrow()
+    it('should accept it for an order reviewed in MANA, whatever the case of the addresses', () => {
+      expect(isTradeOfOrder(trade, order, false)).toBe(true)
+      expect(() => assertTradeOfOrder(trade, order, false)).not.toThrow()
+    })
+
+    it('should refuse it for an order reviewed in USD', () => {
+      expect(isTradeOfOrder(trade, order, true)).toBe(false)
+      expect(() => assertTradeOfOrder(trade, order, true)).toThrow(LISTING_CHANGED_ERROR)
+    })
+
+    it('should accept it when the unit that was reviewed is not known', () => {
+      expect(isTradeOfOrder(trade, order, undefined)).toBe(true)
     })
   })
 
   describe('and the trade is priced in USD for the amount of the order', () => {
+    beforeEach(() => {
+      trade = withReceived({ assetType: TradeAssetType.USD_PEGGED_MANA })(trade)
+    })
+
+    it('should accept it for an order reviewed in USD', () => {
+      expect(isTradeOfOrder(trade, order, true)).toBe(true)
+      expect(() => assertTradeOfOrder(trade, order, true)).not.toThrow()
+    })
+
+    it('should refuse it for an order reviewed in MANA', () => {
+      expect(isTradeOfOrder(trade, order, false)).toBe(false)
+      expect(() => assertTradeOfOrder(trade, order, false)).toThrow(LISTING_CHANGED_ERROR)
+    })
+
+    it('should accept it when the unit that was reviewed is not known', () => {
+      expect(isTradeOfOrder(trade, order, undefined)).toBe(true)
+    })
+  })
+
+  describe('and the trade settles on another version of the off-chain marketplace of its chain', () => {
     it('should accept it', () => {
-      expect(isTradeOfOrder(withReceived({ assetType: TradeAssetType.USD_PEGGED_MANA })(trade), order)).toBe(true)
+      expect(isTradeOfOrder(withContract(anotherVersion)(trade), order, false)).toBe(true)
+      expect(isTradeOfOrder(withContract(anotherVersion.toUpperCase().replace('0X', '0x'))(trade), order, false)).toBe(true)
     })
   })
 
   describe('and the payment goes to an address other than the signer', () => {
     it('should accept it', () => {
-      expect(isTradeOfOrder(withReceived({ beneficiary: anotherAddress })(trade), order)).toBe(true)
+      expect(isTradeOfOrder(withReceived({ beneficiary: anotherAddress })(trade), order, false)).toBe(true)
     })
   })
 
   describe('and the token carries a fingerprint', () => {
     it('should accept it', () => {
-      expect(isTradeOfOrder(withSent({ extra: '0xaaaa' })(trade), order)).toBe(true)
+      expect(isTradeOfOrder(withSent({ extra: '0xaaaa' })(trade), order, false)).toBe(true)
     })
   })
 
@@ -117,15 +164,17 @@ describe('when checking that a trade is the one behind an order', () => {
     ['gives a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })],
     ['asks for a second asset', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })],
     ['gives nothing', t => ({ ...t, sent: [] })],
-    ['asks for nothing', t => ({ ...t, received: [] })]
+    ['asks for nothing', t => ({ ...t, received: [] })],
+    ...otherContracts
   ])('should refuse a trade that %s', (_description, change) => {
-    expect(isTradeOfOrder(change(trade), order)).toBe(false)
-    expect(() => assertTradeOfOrder(change(trade), order)).toThrow(LISTING_CHANGED_ERROR)
+    expect(isTradeOfOrder(change(trade), order, false)).toBe(false)
+    expect(isTradeOfOrder(change(trade), order, undefined)).toBe(false)
+    expect(() => assertTradeOfOrder(change(trade), order, false)).toThrow(LISTING_CHANGED_ERROR)
   })
 
   it('should refuse a trade on a chain without MANA', () => {
     const chainId = 123456 as ChainId
-    expect(isTradeOfOrder({ ...trade, chainId }, { ...order, chainId })).toBe(false)
+    expect(isTradeOfOrder({ ...trade, chainId }, { ...order, chainId }, false)).toBe(false)
   })
 })
 
@@ -152,21 +201,50 @@ describe('when checking that a trade is the one behind an item', () => {
   })
 
   describe('and the trade mints the item for its price in MANA', () => {
-    it('should accept it', () => {
-      expect(isTradeOfItem(trade, item)).toBe(true)
-      expect(() => assertTradeOfItem(trade, item)).not.toThrow()
+    it('should accept it for an item reviewed in MANA', () => {
+      expect(isTradeOfItem(trade, item, false)).toBe(true)
+      expect(() => assertTradeOfItem(trade, item, false)).not.toThrow()
+    })
+
+    it('should refuse it for an item reviewed in USD', () => {
+      expect(isTradeOfItem(trade, item, true)).toBe(false)
+      expect(() => assertTradeOfItem(trade, item, true)).toThrow(ITEM_CHANGED_ERROR)
+    })
+
+    it('should accept it when the unit that was reviewed is not known', () => {
+      expect(isTradeOfItem(trade, item, undefined)).toBe(true)
     })
   })
 
   describe('and the trade is priced in USD for the amount of the item', () => {
+    beforeEach(() => {
+      trade = withReceived({ assetType: TradeAssetType.USD_PEGGED_MANA })(trade)
+    })
+
+    it('should accept it for an item reviewed in USD', () => {
+      expect(isTradeOfItem(trade, item, true)).toBe(true)
+      expect(() => assertTradeOfItem(trade, item, true)).not.toThrow()
+    })
+
+    it('should refuse it for an item reviewed in MANA', () => {
+      expect(isTradeOfItem(trade, item, false)).toBe(false)
+      expect(() => assertTradeOfItem(trade, item, false)).toThrow(ITEM_CHANGED_ERROR)
+    })
+
+    it('should accept it when the unit that was reviewed is not known', () => {
+      expect(isTradeOfItem(trade, item, undefined)).toBe(true)
+    })
+  })
+
+  describe('and the trade settles on another version of the off-chain marketplace of its chain', () => {
     it('should accept it', () => {
-      expect(isTradeOfItem(withReceived({ assetType: TradeAssetType.USD_PEGGED_MANA })(trade), item)).toBe(true)
+      expect(isTradeOfItem(withContract(anotherVersion)(trade), item, false)).toBe(true)
     })
   })
 
   describe('and the trade was signed by an address other than the creator of the item', () => {
     it('should accept it', () => {
-      expect(isTradeOfItem({ ...trade, signer: anotherAddress }, item)).toBe(true)
+      expect(isTradeOfItem({ ...trade, signer: anotherAddress }, item, false)).toBe(true)
     })
   })
 
@@ -178,10 +256,12 @@ describe('when checking that a trade is the one behind an item', () => {
     ['gives a token instead of minting the item', withSent({ assetType: TradeAssetType.ERC721, tokenId: '3' })],
     ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
     ['mints a second item', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })],
-    ['asks for a second payment', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })]
+    ['asks for a second payment', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })],
+    ...otherContracts
   ])('should refuse a trade that %s', (_description, change) => {
-    expect(isTradeOfItem(change(trade), item)).toBe(false)
-    expect(() => assertTradeOfItem(change(trade), item)).toThrow(ITEM_CHANGED_ERROR)
+    expect(isTradeOfItem(change(trade), item, false)).toBe(false)
+    expect(isTradeOfItem(change(trade), item, undefined)).toBe(false)
+    expect(() => assertTradeOfItem(change(trade), item, false)).toThrow(ITEM_CHANGED_ERROR)
   })
 })
 
@@ -236,6 +316,12 @@ describe('when checking that a trade is the one behind a bid', () => {
     })
   })
 
+  describe('and the trade settles on another version of the off-chain marketplace of its chain', () => {
+    it('should accept it', () => {
+      expect(isTradeOfBid(withContract(anotherVersion)(trade), bid)).toBe(true)
+    })
+  })
+
   describe('and the token goes to an address other than the bidder', () => {
     it('should accept it', () => {
       expect(isTradeOfBid(withReceived({ beneficiary: '0x0000000000000000000000000000000000000000' })(trade), bid)).toBe(true)
@@ -251,7 +337,8 @@ describe('when checking that a trade is the one behind a bid', () => {
     ['was signed by another address', t => ({ ...t, signer: anotherAddress })],
     ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
     ['asks for a second asset', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })],
-    ['pays with a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })]
+    ['pays with a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })],
+    ...otherContracts
   ])('should refuse a trade that %s', (_description, change) => {
     expect(isTradeOfBid(change(trade), bid)).toBe(false)
     expect(() => assertTradeOfBid(change(trade), bid)).toThrow(BID_CHANGED_ERROR)

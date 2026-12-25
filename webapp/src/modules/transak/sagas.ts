@@ -78,6 +78,19 @@ export function* transakSaga(getIdentity: () => AuthIdentity | undefined) {
         }
       }
 
+      // The widget is quoted in MANA, and the listing's own amount only is on most listings: a USD-pegged
+      // trade carries USD wei, which would quote the buyer a price in the wrong unit. Credits are MANA
+      // denominated too, so they are subtracted from the converted figure rather than from the raw one.
+      // It is resolved before the trade is read because it also says which unit the price is shown in, on
+      // the page and in the widget, and the trade has to be priced in that same unit.
+      const listedPrice = (isNFT(asset) ? order?.price : asset.price) || '0'
+      const { manaWei, isUSDPegged } = (yield call(resolveCheckoutPriceInMana, listedPrice, asset.chainId, tradeId)) as Awaited<
+        ReturnType<typeof resolveCheckoutPriceInMana>
+      >
+      if (manaWei === null) {
+        throw new Error('Could not resolve the price of this listing in MANA')
+      }
+
       if (tradeId && wallet?.address) {
         // Off-chain marketplace. The trade is read first because which marketplace version this listing was
         // signed against decides the Transak registration and the ABI — but only on the direct route; the
@@ -86,14 +99,14 @@ export function* transakSaga(getIdentity: () => AuthIdentity | undefined) {
         const trade: Trade = yield call([tradeService, 'fetchTrade'], tradeId)
 
         // The trade is read by id, after the buyer reviewed the listing. Use it only if it is the trade
-        // behind that order or item.
+        // behind that order or item, priced in the unit resolved above, on a marketplace of its chain.
         if (isNFT(asset)) {
           if (!order) {
             throw new Error(LISTING_CHANGED_ERROR)
           }
-          assertTradeOfOrder(trade, order)
+          assertTradeOfOrder(trade, order, isUSDPegged)
         } else {
-          assertTradeOfItem(trade, asset)
+          assertTradeOfItem(trade, asset, isUSDPegged)
         }
 
         // if credits are enabled and useCredits is true, we need to use credits
@@ -217,17 +230,6 @@ export function* transakSaga(getIdentity: () => AuthIdentity | undefined) {
         tokenId = encodeTokenId(parseInt(asset.itemId), nextIssueId).toString()
       } else {
         tokenId = asset.tokenId
-      }
-
-      // The widget is quoted in MANA, and the listing's own amount only is on most listings: a USD-pegged
-      // trade carries USD wei, which would quote the buyer a price in the wrong unit. Credits are MANA
-      // denominated too, so they are subtracted from the converted figure rather than from the raw one.
-      const listedPrice = (isNFT(asset) ? order?.price : asset.price) || '0'
-      const { manaWei } = (yield call(resolveCheckoutPriceInMana, listedPrice, asset.chainId, tradeId)) as Awaited<
-        ReturnType<typeof resolveCheckoutPriceInMana>
-      >
-      if (manaWei === null) {
-        throw new Error('Could not resolve the price of this listing in MANA')
       }
 
       let price: string | undefined

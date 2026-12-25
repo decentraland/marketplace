@@ -98,9 +98,9 @@ const MintNftWithCryptoModalHOC = (props: Props) => {
       targetContract: mana as Contract,
       authorizedContractLabel,
       requiredAllowanceInWei: manaAfterCredits(priceInMana, useCredits ? credits : null),
-      onAuthorized: () => onBuyItem(item, useCredits)
+      onAuthorized: () => onBuyItem(item, useCredits, checkoutPrice.isUSDPegged)
     })
-  }, [item, priceInMana, getContract, onAuthorizedAction, onBuyItem, useCredits, credits, connectedChainId])
+  }, [item, priceInMana, checkoutPrice.isUSDPegged, getContract, onAuthorizedAction, onBuyItem, useCredits, credits, connectedChainId])
 
   const onBuyWithCard = useCallback(() => {
     getAnalytics()?.track(events.CLICK_BUY_NFT_WITH_CARD)
@@ -117,6 +117,7 @@ const MintNftWithCryptoModalHOC = (props: Props) => {
       return useCrossChainMintNftRoute(
         item,
         priceInMana,
+        checkoutPrice.isUSDPegged,
         item.chainId,
         selectedToken,
         selectedChain,
@@ -125,7 +126,7 @@ const MintNftWithCryptoModalHOC = (props: Props) => {
         wallet
       )
     },
-    [item, priceInMana]
+    [item, priceInMana, checkoutPrice.isUSDPegged]
   )
   const onGetGasCost: OnGetGasCost = useCallback(
     (selectedToken, chainNativeToken, wallet) => useMintingNftGasCost(item, selectedToken, chainNativeToken, wallet),

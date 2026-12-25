@@ -120,11 +120,23 @@ const BuyNftWithCryptoModalHOC = (props: Props) => {
             setHasEstateChanged(true)
             return
           }
-          onExecuteOrder(order, nft, estateComposition.fingerprint, !alreadyAuthorized, useCredits)
+          onExecuteOrder(order, nft, estateComposition.fingerprint, !alreadyAuthorized, useCredits, checkoutPrice.isUSDPegged)
         })()
       }
     })
-  }, [nft, order, priceInMana, estateComposition, getContract, onAuthorizedAction, onExecuteOrder, useCredits, credits, connectedChainId])
+  }, [
+    nft,
+    order,
+    priceInMana,
+    checkoutPrice.isUSDPegged,
+    estateComposition,
+    getContract,
+    onAuthorizedAction,
+    onExecuteOrder,
+    useCredits,
+    credits,
+    connectedChainId
+  ])
 
   const onBuyWithCard = useCallback(() => {
     getAnalytics()?.track(events.CLICK_BUY_NFT_WITH_CARD)
@@ -141,6 +153,7 @@ const BuyNftWithCryptoModalHOC = (props: Props) => {
       return useCrossChainBuyNftRoute(
         order,
         priceInMana,
+        checkoutPrice.isUSDPegged,
         order.chainId,
         selectedToken,
         selectedChain,
@@ -150,7 +163,7 @@ const BuyNftWithCryptoModalHOC = (props: Props) => {
         slippage
       )
     },
-    [order, priceInMana, slippage]
+    [order, priceInMana, checkoutPrice.isUSDPegged, slippage]
   )
   const onGetGasCost: OnGetGasCost = useCallback(
     (selectedToken, chainNativeToken, wallet) =>

@@ -595,7 +595,16 @@ describe('when handling the accepting a bid action', () => {
         ['was signed by another address', t => ({ ...t, signer: '0x00000000000000000000000000000000000000Dd' })],
         ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
         ['asks for a second asset', t => ({ ...t, received: [...t.received, { ...t.received[0], tokenId: '2' }] }) as Trade],
-        ['pays with a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })]
+        ['pays with a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })],
+        ['settles on a contract that is not a marketplace', t => ({ ...t, contract: '0x00000000000000000000000000000000000000C4' })],
+        [
+          'settles on the marketplace of another chain',
+          t => ({
+            ...t,
+            contract: getTransactionContract(TransactionContractName.OffChainMarketplaceV2, ChainId.MATIC_MAINNET).address
+          })
+        ],
+        ['has no contract', t => ({ ...t, contract: undefined }) as unknown as Trade]
       ])('and the trade %s', (_description, change) => {
         beforeEach(() => {
           trade = change(trade)

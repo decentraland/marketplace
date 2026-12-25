@@ -49,8 +49,15 @@ export const EXECUTE_ORDER_SUCCESS = '[Success] Execute Order'
 export const EXECUTE_ORDER_FAILURE = '[Failure] Execute Order'
 export const EXECUTE_ORDER_TRANSACTION_SUBMITTED = '[Submitted transaction] Execute Order'
 
-export const executeOrderRequest = (order: Order, nft: NFT, fingerprint?: string, silent?: boolean, useCredits?: boolean) =>
-  action(EXECUTE_ORDER_REQUEST, { order, nft, fingerprint, silent, useCredits })
+/** `isUSDPegged` is the unit the checkout showed the price in. It is left out by a caller that does not know it. */
+export const executeOrderRequest = (
+  order: Order,
+  nft: NFT,
+  fingerprint?: string,
+  silent?: boolean,
+  useCredits?: boolean,
+  isUSDPegged?: boolean
+) => action(EXECUTE_ORDER_REQUEST, { order, nft, fingerprint, silent, useCredits, isUSDPegged })
 export const executeOrderTransactionSubmitted = (order: Order, nft: NFT, txHash: string) =>
   action(EXECUTE_ORDER_TRANSACTION_SUBMITTED, {
     order,

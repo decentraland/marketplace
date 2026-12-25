@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid'
 import {
   BodyShape,
   ChainId,
+  Item,
   ListingStatus,
   Network,
   NFTCategory,
@@ -22,7 +23,7 @@ import { closeAllModals } from 'decentraland-dapps/dist/modules/modal/actions'
 import { TradeService } from 'decentraland-dapps/dist/modules/trades/TradeService'
 import { getAddress } from 'decentraland-dapps/dist/modules/wallet/selectors'
 import { ContractName, getContract } from 'decentraland-transactions'
-import { LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
+import { ITEM_CHANGED_ERROR, LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { Asset } from '../asset/types'
 import { getIsCreditsEnabled } from '../features/selectors'
 import { resolveCheckoutPriceInMana } from '../trade/checkoutPrice'
@@ -198,10 +199,34 @@ describe('when handling the open transak action', () => {
     })
     describe('and the listing is priced in USD', () => {
       let manaWei: string
+      let peggedTrade: Trade
 
       beforeEach(() => {
         // What the marketplace converts the listing to at accept time, which is what the widget has to buy.
         manaWei = (BigInt(mockOrder.price) * 13n).toString()
+        peggedTrade = {
+          ...mockTrade,
+          received: [{ ...mockTrade.received[0], assetType: TradeAssetType.USD_PEGGED_MANA } as Trade['received'][0]]
+        }
+      })
+
+      describe('and the trade read is priced in MANA', () => {
+        it('should fail without opening the widget', () => {
+          return expectSaga(transakSaga, () => undefined)
+            .provide([
+              [select(getWallet), mockWallet],
+              [select(getAddress), mockWallet.address],
+              [select(getIsCreditsEnabled), false],
+              [matchers.call.fn(TradeService.prototype.fetchTrade), mockTrade],
+              [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei, isUSDPegged: true }]
+            ])
+            .dispatch(openTransak(mockAsset, mockOrder, false))
+            .put(openTransakFailure(LISTING_CHANGED_ERROR))
+            .run({ silenceTimeout: true, timeout: 500 })
+            .then(() => {
+              expect(Transak.prototype.openWidget).not.toHaveBeenCalled()
+            })
+        })
       })
 
       it('should quote the widget the converted amount rather than the listed one', () => {
@@ -210,7 +235,7 @@ describe('when handling the open transak action', () => {
             [select(getWallet), mockWallet],
             [select(getAddress), mockWallet.address],
             [select(getIsCreditsEnabled), false],
-            [matchers.call.fn(TradeService.prototype.fetchTrade), mockTrade],
+            [matchers.call.fn(TradeService.prototype.fetchTrade), peggedTrade],
             [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei, isUSDPegged: true }]
           ])
           .dispatch(openTransak(mockAsset, mockOrder, false))
@@ -329,11 +354,22 @@ describe('when handling the open transak action', () => {
     })
 
     describe('and the trade is not the one behind the order', () => {
-      it.each<[string, Trade]>([
+      const changedTrades: [string, Trade][] = [
         ['asks for another price', { ...mockTrade, received: [{ ...mockTrade.received[0], amount: '1' } as Trade['received'][0]] }],
         ['gives another token', { ...mockTrade, sent: [{ ...mockTrade.sent[0], tokenId: '2' } as Trade['sent'][0]] }],
-        ['was signed by another address', { ...mockTrade, signer: '0x0000000000000000000000000000000000000456' }]
-      ])('should fail without opening the widget when it %s', (_description, trade) => {
+        ['was signed by another address', { ...mockTrade, signer: '0x0000000000000000000000000000000000000456' }],
+        [
+          'is priced in USD while the listing is shown in MANA',
+          { ...mockTrade, received: [{ ...mockTrade.received[0], assetType: TradeAssetType.USD_PEGGED_MANA } as Trade['received'][0]] }
+        ],
+        ['settles on a contract that is not a marketplace', { ...mockTrade, contract: '0x0000000000000000000000000000000000000456' }],
+        [
+          'settles on the marketplace of another chain',
+          { ...mockTrade, contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.MATIC_MAINNET).address }
+        ]
+      ]
+
+      it.each(changedTrades)('should fail without opening the widget when it %s', (_description, trade) => {
         return expectSaga(transakSaga, () => undefined)
           .provide([
             [select(getWallet), mockWallet],
@@ -343,6 +379,24 @@ describe('when handling the open transak action', () => {
             [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei: mockOrder.price, isUSDPegged: false }]
           ])
           .dispatch(openTransak(mockAsset, mockOrder))
+          .put(openTransakFailure(LISTING_CHANGED_ERROR))
+          .run({ silenceTimeout: true, timeout: 500 })
+          .then(() => {
+            expect(Transak.prototype.openWidget).not.toHaveBeenCalled()
+          })
+      })
+
+      it.each(changedTrades)('should fail without opening the widget for a purchase with credits when it %s', (_description, trade) => {
+        return expectSaga(transakSaga, () => undefined)
+          .provide([
+            [select(getWallet), mockWallet],
+            [select(getAddress), mockWallet.address],
+            [select(getIsCreditsEnabled), true],
+            [select(getCredits, mockWallet.address), mockCredits],
+            [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+            [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei: mockOrder.price, isUSDPegged: false }]
+          ])
+          .dispatch(openTransak(mockAsset, mockOrder, true))
           .put(openTransakFailure(LISTING_CHANGED_ERROR))
           .run({ silenceTimeout: true, timeout: 500 })
           .then(() => {
@@ -508,6 +562,92 @@ describe('when handling the open transak action', () => {
               )
             })
         })
+      })
+    })
+  })
+
+  describe('when the asset is an item on sale through a trade', () => {
+    let item: Item
+    let itemTrade: Trade
+
+    beforeEach(() => {
+      const { tokenId: _tokenId, ...assetWithoutTokenId } = mockAsset as Asset & { tokenId: string }
+      item = { ...assetWithoutTokenId, tradeId: 'an-item-trade-id' } as Item
+      itemTrade = {
+        ...mockTrade,
+        id: 'an-item-trade-id',
+        type: TradeType.PUBLIC_ITEM_ORDER,
+        sent: [{ assetType: TradeAssetType.COLLECTION_ITEM, contractAddress: mockAsset.contractAddress, itemId: '1', extra: '' }]
+      }
+    })
+
+    describe('and the trade is the one behind the item', () => {
+      it('should open the Transak widget', () => {
+        return expectSaga(transakSaga, () => undefined)
+          .provide([
+            [select(getWallet), mockWallet],
+            [select(getAddress), mockWallet.address],
+            [select(getIsCreditsEnabled), false],
+            [matchers.call.fn(TradeService.prototype.fetchTrade), itemTrade],
+            [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei: item.price, isUSDPegged: false }]
+          ])
+          .put(closeAllModals())
+          .dispatch(openTransak(item))
+          .run({ silenceTimeout: true })
+          .then(() => {
+            expect(Transak.prototype.openWidget).toHaveBeenCalledWith(expect.objectContaining({ walletAddress: mockWallet.address }))
+          })
+      })
+    })
+
+    describe.each<[string, (trade: Trade) => Trade]>([
+      ['asks for another price', t => ({ ...t, received: [{ ...t.received[0], amount: '1' } as Trade['received'][0]] })],
+      ['mints another item', t => ({ ...t, sent: [{ ...t.sent[0], itemId: '2' } as Trade['sent'][0]] })],
+      [
+        'mints an item of another collection',
+        t => ({ ...t, sent: [{ ...t.sent[0], contractAddress: '0x0000000000000000000000000000000000000456' }] })
+      ],
+      ['gives a token instead of minting the item', t => ({ ...t, sent: mockTrade.sent })],
+      [
+        'is priced in USD while the item is shown in MANA',
+        t => ({ ...t, received: [{ ...t.received[0], assetType: TradeAssetType.USD_PEGGED_MANA } as Trade['received'][0]] })
+      ],
+      ['settles on a contract that is not a marketplace', t => ({ ...t, contract: '0x0000000000000000000000000000000000000456' })],
+      ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_MAINNET })]
+    ])('and the trade %s', (_description, change) => {
+      it('should fail without opening the widget', () => {
+        return expectSaga(transakSaga, () => undefined)
+          .provide([
+            [select(getWallet), mockWallet],
+            [select(getAddress), mockWallet.address],
+            [select(getIsCreditsEnabled), false],
+            [matchers.call.fn(TradeService.prototype.fetchTrade), change(itemTrade)],
+            [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei: item.price, isUSDPegged: false }]
+          ])
+          .dispatch(openTransak(item))
+          .put(openTransakFailure(ITEM_CHANGED_ERROR))
+          .run({ silenceTimeout: true, timeout: 500 })
+          .then(() => {
+            expect(Transak.prototype.openWidget).not.toHaveBeenCalled()
+          })
+      })
+
+      it('should fail without opening the widget for a purchase with credits', () => {
+        return expectSaga(transakSaga, () => undefined)
+          .provide([
+            [select(getWallet), mockWallet],
+            [select(getAddress), mockWallet.address],
+            [select(getIsCreditsEnabled), true],
+            [select(getCredits, mockWallet.address), mockCredits],
+            [matchers.call.fn(TradeService.prototype.fetchTrade), change(itemTrade)],
+            [matchers.call.fn(resolveCheckoutPriceInMana), { manaWei: item.price, isUSDPegged: false }]
+          ])
+          .dispatch(openTransak(item, undefined, true))
+          .put(openTransakFailure(ITEM_CHANGED_ERROR))
+          .run({ silenceTimeout: true, timeout: 500 })
+          .then(() => {
+            expect(Transak.prototype.openWidget).not.toHaveBeenCalled()
+          })
       })
     })
   })

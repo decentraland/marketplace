@@ -197,7 +197,7 @@ export function* itemSaga(getIdentity: () => AuthIdentity | undefined) {
 
   function* handleBuyItem(action: BuyItemRequestAction) {
     try {
-      const { item, useCredits } = action.payload
+      const { item, useCredits, isUSDPegged } = action.payload
 
       const wallet: ReturnType<typeof getWallet> = yield select(getWallet)
 
@@ -221,8 +221,9 @@ export function* itemSaga(getIdentity: () => AuthIdentity | undefined) {
           // Use credits for marketplace trade
           const trade: Trade = yield call([tradeService, 'fetchTrade'], item.tradeId)
           // The trade is read by id, after the buyer reviewed the item. Use it only if it is the trade
-          // behind that item: the same item, for the same price.
-          assertTradeOfItem(trade, item)
+          // behind that item: the same item, for the same price in the unit the checkout showed, on a
+          // marketplace of the item's chain.
+          assertTradeOfItem(trade, item, isUSDPegged)
           txHash = yield call([creditsService, 'useCreditsMarketplace'], trade, wallet.address, credits.credits)
         } else {
           // Use credits for collection store
@@ -234,7 +235,7 @@ export function* itemSaga(getIdentity: () => AuthIdentity | undefined) {
         // Regular trade acceptance without credits
         const trade: Trade = yield call([tradeService, 'fetchTrade'], item.tradeId)
         // Same check as on the credits path above.
-        assertTradeOfItem(trade, item)
+        assertTradeOfItem(trade, item, isUSDPegged)
         txHash = yield call([tradeService, 'accept'], trade, wallet.address)
       } else {
         // Regular collection store purchase without credits

@@ -1029,9 +1029,9 @@ describe('when accepting an off-chain order', () => {
     })
   })
 
-  describe('and the trade is priced in USD for the amount of the order', () => {
+  describe('and the trade settles on another version of the off-chain marketplace of its chain', () => {
     beforeEach(() => {
-      trade = { ...trade, received: [{ ...trade.received[0], assetType: TradeAssetType.USD_PEGGED_MANA }] } as Trade
+      trade = { ...trade, contract: getContract(ContractName.OffChainMarketplaceV3, ChainId.ETHEREUM_SEPOLIA).address }
     })
 
     it('should accept the trade', () => {
@@ -1045,7 +1045,37 @@ describe('when accepting an off-chain order', () => {
         ])
         .call.fn(TradeService.prototype.accept)
         .put(executeOrderTransactionSubmitted(tradedOrder, tradedNft, txHash))
-        .dispatch(executeOrderRequest(tradedOrder, tradedNft))
+        .dispatch(executeOrderRequest(tradedOrder, tradedNft, undefined, undefined, undefined, false))
+        .run({ silenceTimeout: true })
+    })
+  })
+
+  describe.each<[string, TradeAssetType, boolean | undefined, boolean]>([
+    ['MANA and the order was reviewed in MANA', TradeAssetType.ERC20, false, true],
+    ['MANA and the order was reviewed in USD', TradeAssetType.ERC20, true, false],
+    ['MANA and the unit that was reviewed is not known', TradeAssetType.ERC20, undefined, true],
+    ['USD and the order was reviewed in USD', TradeAssetType.USD_PEGGED_MANA, true, true],
+    ['USD and the order was reviewed in MANA', TradeAssetType.USD_PEGGED_MANA, false, false],
+    ['USD and the unit that was reviewed is not known', TradeAssetType.USD_PEGGED_MANA, undefined, true]
+  ])('and the trade is priced in %s', (_description, assetType, isUSDPegged, isAccepted) => {
+    beforeEach(() => {
+      trade = { ...trade, received: [{ ...trade.received[0], assetType }] } as Trade
+    })
+
+    it(isAccepted ? 'should accept the trade' : 'should fail without accepting the trade', () => {
+      const saga = expectSaga(orderSaga, tradeService).provide([
+        [matchers.call.fn(waitForFeatureFlagsToBeLoaded), true],
+        [select(getIsOffchainPublicNFTOrdersEnabled), true],
+        [select(getWallet), wallet],
+        [matchers.call.fn(TradeService.prototype.fetchTrade), trade],
+        [matchers.call.fn(TradeService.prototype.accept), Promise.resolve(txHash)]
+      ])
+      return (
+        isAccepted
+          ? saga.call.fn(TradeService.prototype.accept).put(executeOrderTransactionSubmitted(tradedOrder, tradedNft, txHash))
+          : saga.not.call.fn(TradeService.prototype.accept).put(executeOrderFailure(tradedOrder, tradedNft, LISTING_CHANGED_ERROR))
+      )
+        .dispatch(executeOrderRequest(tradedOrder, tradedNft, undefined, undefined, undefined, isUSDPegged))
         .run({ silenceTimeout: true })
     })
   })
@@ -1065,7 +1095,13 @@ describe('when accepting an off-chain order', () => {
     ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
     ['gives a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0], tokenId: '6504' }] }) as Trade],
     ['asks for a second asset', t => ({ ...t, received: [...t.received, { ...t.received[0] }] })],
-    ['gives nothing', t => ({ ...t, sent: [] })]
+    ['gives nothing', t => ({ ...t, sent: [] })],
+    ['settles on a contract that is not a marketplace', t => ({ ...t, contract: '0x00000000000000000000000000000000000000C4' })],
+    [
+      'settles on the marketplace of another chain',
+      t => ({ ...t, contract: getContract(ContractName.OffChainMarketplaceV2, ChainId.MATIC_MAINNET).address })
+    ],
+    ['has no contract', t => ({ ...t, contract: undefined }) as unknown as Trade]
   ])('and the trade %s', (_description, change) => {
     beforeEach(() => {
       trade = change(trade)
