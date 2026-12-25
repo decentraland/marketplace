@@ -64,6 +64,7 @@ const AssetFiltersContainer: React.FC<ContainerProps> = ({ values = {}, onFilter
   return (
     <AssetFilters
       {...parameters}
+      values={values}
       defaultCollapsed={defaultCollapsed}
       category={category}
       collection={parameters.contracts?.[0] || ''}
