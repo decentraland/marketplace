@@ -59,6 +59,13 @@ describe('isStolenNFT', () => {
       })
     })
 
+    describe('and it wraps a LAND from the Estate #4302 or #5608 thefts', () => {
+      it('should return true even if the Estate token id is not in the stolen list', () => {
+        expect(isStolenNFT({ ...makeEstate([{ x: -139, y: -42 }]), tokenId: '1' } as NFT)).toBe(true)
+        expect(isStolenNFT({ ...makeEstate([{ x: 93, y: 56 }]), tokenId: '1' } as NFT)).toBe(true)
+      })
+    })
+
     describe('and none of its LANDs were stolen', () => {
       it('should return false', () => {
         expect(
@@ -127,7 +134,15 @@ describe('hasStolenParcel', () => {
         [40, -6],
         [64, -23],
         [137, 45],
-        [23, -69]
+        [23, -69],
+        [-140, -43],
+        [-139, -43],
+        [-138, -43],
+        [-140, -42],
+        [-139, -42],
+        [-138, -42],
+        [93, 55],
+        [93, 56]
       ]
       stolenParcels.forEach(([x, y]) => {
         expect(hasStolenParcel(ChainId.ETHEREUM_MAINNET, [{ x, y }])).toBe(true)
@@ -144,8 +159,8 @@ describe('hasStolenParcel', () => {
 })
 
 describe('STOLEN_NFT_KEYS', () => {
-  it('should contain the 1512 reported tokens as chainId:contract:tokenId keys', () => {
-    expect(STOLEN_NFT_KEYS).toHaveLength(1512)
+  it('should contain the 1520 reported tokens as chainId:contract:tokenId keys', () => {
+    expect(STOLEN_NFT_KEYS).toHaveLength(1520)
     STOLEN_NFT_KEYS.forEach(key => {
       const parts = key.split(':')
       expect(parts).toHaveLength(3)
