@@ -62,7 +62,7 @@ describe('when accepting a bid', () => {
             contractAddress,
             network: Network.ETHEREUM,
             chainId: ChainId.ETHEREUM_MAINNET,
-            bidAddress: '0x123'
+            bidAddress: getContract(ContractName.Bid, ChainId.ETHEREUM_MAINNET).address.toUpperCase().replace('0X', '0x')
           } as Bid
         )
         const callParameters = mockSendTransaction.mock.calls[0]
@@ -84,7 +84,7 @@ describe('when accepting a bid', () => {
             contractAddress,
             network: Network.MATIC,
             chainId: ChainId.MATIC_MAINNET,
-            bidAddress: '0x123'
+            bidAddress: getContract(ContractName.BidV2, ChainId.MATIC_MAINNET).address.toLowerCase()
           } as Bid
         )
         const callParameters = mockSendTransaction.mock.calls[0]
@@ -95,6 +95,23 @@ describe('when accepting a bid', () => {
           address: contractAddress
         })
         expect(callParameters[1]).toBe('safeTransferFrom(address,address,uint256,bytes)')
+      })
+    })
+    describe.each([
+      [
+        'the bid contract of another network',
+        Network.ETHEREUM,
+        ChainId.ETHEREUM_MAINNET,
+        getContract(ContractName.BidV2, ChainId.MATIC_MAINNET).address
+      ],
+      ['an address that is not a bid contract', Network.MATIC, ChainId.MATIC_MAINNET, '0x0000000000000000000000000000000000000123'],
+      ['no address', Network.MATIC, ChainId.MATIC_MAINNET, undefined]
+    ])('when the bid carries %s', (_description, network, chainId, bidAddress) => {
+      it('should throw without sending a transaction', async () => {
+        await expect(bidService.accept({} as Wallet, { contractAddress, network, chainId, bidAddress } as Bid)).rejects.toThrow(
+          'The bid does not belong to the bid contract of its network'
+        )
+        expect(mockSendTransaction).not.toHaveBeenCalled()
       })
     })
   })
