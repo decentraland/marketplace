@@ -86,6 +86,14 @@ export class BidService implements BidServiceInterface<VendorName.DECENTRALAND> 
       throw new Error('BidService does not support offchain bids')
     }
 
+    // The token is transferred to the bid contract, which settles the bid when it receives it. That has to be
+    // the bid contract of the bid's network, the same one `cancel` talks to.
+    const bidContract: ContractData =
+      bid.network === Network.ETHEREUM ? getContract(ContractName.Bid, bid.chainId) : getContract(ContractName.BidV2, bid.chainId)
+    if (typeof bid.bidAddress !== 'string' || bid.bidAddress.toLowerCase() !== bidContract.address.toLowerCase()) {
+      throw new Error('The bid does not belong to the bid contract of its network')
+    }
+
     const contract: ContractData = getERC721ContractData(bid)
 
     return sendTransaction(

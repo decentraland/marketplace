@@ -33,7 +33,7 @@ const mapState = (state: RootState): MapStateProps => {
 const mapDispatch = (dispatch: Dispatch, ownProps: OwnProps): MapDispatchProps =>
   bindActionCreators(
     {
-      onBuyItem: (item: Item, useCredits: boolean = false) => buyItemRequest(item, useCredits),
+      onBuyItem: (item: Item, useCredits: boolean = false, isUSDPegged?: boolean) => buyItemRequest(item, useCredits, isUSDPegged),
       onBuyItemCrossChain: (route: Route) => buyItemCrossChainRequest(ownProps.metadata.item, route),
       onBuyWithCard: buyItemWithCardRequest
     },

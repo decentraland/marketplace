@@ -1,10 +1,11 @@
 import { select } from 'redux-saga/effects'
 import { expectSaga } from 'redux-saga-test-plan'
 import { ChainId, Item, Order, RentalListing } from '@dcl/schemas'
-import { hideAllToasts, showToast } from 'decentraland-dapps/dist/modules/toast/actions'
+import { SHOW_TOAST, hideAllToasts, showToast } from 'decentraland-dapps/dist/modules/toast/actions'
 import { getState } from 'decentraland-dapps/dist/modules/toast/selectors'
 import { CrossChainProviderType, getTransactionHref } from 'decentraland-dapps/dist/modules/transaction'
 import { RouteResponse } from 'decentraland-transactions/crossChain'
+import { ITEM_CHANGED_ERROR, LISTING_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { claimNameSuccess } from '../ens/actions'
 import { ENS } from '../ens/types'
 import {
@@ -16,7 +17,13 @@ import {
   updateListSuccess
 } from '../favorites/actions'
 import { List } from '../favorites/types'
-import { FetchItemsFailureAction, buyItemCrossChainSuccess, buyItemWithCardFailure, fetchItemsFailure } from '../item/actions'
+import {
+  FetchItemsFailureAction,
+  buyItemCrossChainSuccess,
+  buyItemFailure,
+  buyItemWithCardFailure,
+  fetchItemsFailure
+} from '../item/actions'
 import { ItemBrowseOptions } from '../item/types'
 import { FetchNFTsFailureAction, fetchNFTsFailure } from '../nft/actions'
 import { NFT, NFTsFetchOptions } from '../nft/types'
@@ -29,6 +36,8 @@ import { getEmptyStore } from '../store/utils'
 import {
   getExecuteOrderFailureToast,
   getListingUnavailableToast,
+  getListingChangedToast,
+  getItemChangedToast,
   getBuyNFTWithCardErrorToast,
   getLandClaimedBackSuccessToast,
   getListingRemoveSuccessToast,
@@ -155,6 +164,49 @@ describe('when handling the failure of execute order', () => {
         .put(showToast(getListingUnavailableToast(), 'bottom center'))
         .not.put(showToast(getExecuteOrderFailureToast(), 'bottom center'))
         .dispatch(executeOrderFailure(order, nft, LISTING_UNAVAILABLE_ERROR))
+        .silentRun()
+    })
+  })
+
+  describe('and the listing is not the one that was reviewed', () => {
+    it('should show a toast saying the listing changed', () => {
+      return expectSaga(toastSaga)
+        .provide([[select(getState), []]])
+        .put(showToast(getListingChangedToast(), 'bottom center'))
+        .not.put(showToast(getExecuteOrderFailureToast(), 'bottom center'))
+        .dispatch(executeOrderFailure(order, nft, LISTING_CHANGED_ERROR))
+        .silentRun()
+    })
+
+    describe('and the failure is silent', () => {
+      it('should not show a toast', () => {
+        return expectSaga(toastSaga)
+          .provide([[select(getState), []]])
+          .not.put.actionType(SHOW_TOAST)
+          .dispatch(executeOrderFailure(order, nft, LISTING_CHANGED_ERROR, undefined, true))
+          .silentRun()
+      })
+    })
+  })
+})
+
+describe('when handling the failure of buying an item', () => {
+  describe('and the item is not the one that was reviewed', () => {
+    it('should show a toast saying the item changed', () => {
+      return expectSaga(toastSaga)
+        .provide([[select(getState), []]])
+        .put(showToast(getItemChangedToast(), 'bottom center'))
+        .dispatch(buyItemFailure(ITEM_CHANGED_ERROR))
+        .silentRun()
+    })
+  })
+
+  describe('and it failed for any other reason', () => {
+    it('should not show a toast', () => {
+      return expectSaga(toastSaga)
+        .provide([[select(getState), []]])
+        .not.put.actionType(SHOW_TOAST)
+        .dispatch(buyItemFailure('anError'))
         .silentRun()
     })
   })

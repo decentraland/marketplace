@@ -8,6 +8,7 @@ import { Wallet } from 'decentraland-dapps/dist/modules/wallet/types'
 import { ContractName as TransactionContractName, getContract as getTransactionContract } from 'decentraland-transactions'
 import { API_SIGNER } from '../../lib/api'
 import { STOLEN_NFT_BID_ERROR, STOLEN_NFT_KEYS, STOLEN_NFT_SELL_ERROR } from '../../lib/stolenNfts'
+import { BID_CHANGED_ERROR } from '../../utils/reviewedTrade'
 import { Asset } from '../asset/types'
 import { getContract } from '../contract/selectors'
 import { getNft } from '../nft/selectors'
@@ -466,15 +467,27 @@ describe('when handling the accepting a bid action', () => {
       })
     })
 
-    describe('and the trade acceptance transaction was sent successfully', () => {
+    describe('and the trade was fetched', () => {
+      const bidder = '0x00000000000000000000000000000000000000Bb'
+      const nftAddress = '0x00000000000000000000000000000000000000C1'
       let trade: Trade
       let txHash: string
 
       beforeEach(() => {
+        bid = {
+          contractAddress: nftAddress,
+          tokenId: '1',
+          bidder,
+          chainId: ChainId.ETHEREUM_SEPOLIA,
+          network: Network.ETHEREUM,
+          tradeId: 'atrade-id',
+          price: '123'
+        } as Bid
+
         trade = {
           contract: getTransactionContract(TransactionContractName.OffChainMarketplaceV2, ChainId.ETHEREUM_SEPOLIA).address,
           id: 'atrade-id',
-          signer: '0x123',
+          signer: bidder.toLowerCase(),
           signature: '0x123123',
           type: TradeType.BID,
           network: Network.ETHEREUM,
@@ -493,46 +506,124 @@ describe('when handling the accepting a bid action', () => {
           sent: [
             {
               assetType: TradeAssetType.ERC20,
-              contractAddress: '0x1231',
-              amount: '2',
+              contractAddress: getTransactionContract(TransactionContractName.MANAToken, ChainId.ETHEREUM_SEPOLIA).address,
+              amount: '123',
               extra: ''
             }
           ],
           received: [
             {
               assetType: TradeAssetType.ERC721,
-              contractAddress: '0x12321',
+              contractAddress: nftAddress.toLowerCase(),
               tokenId: '1',
               extra: '',
-              beneficiary: '0x123'
+              beneficiary: bidder
             }
           ]
         }
 
-        bid = {
-          contractAddress: '0x123',
-          tradeId: 'atrade-id',
-          price: '123'
-        } as Bid
-
         txHash = '0x12312412'
 
         tradeServiceMock = {
-          fetchTrade: jest.fn().mockResolvedValue(trade),
+          fetchTrade: jest.fn().mockImplementation(() => Promise.resolve(trade)),
           accept: jest.fn().mockResolvedValue(txHash)
         } as unknown as jest.Mocked<TradeService>
       })
 
-      it('should dispatch an action signaling the success of the action handling', () => {
-        return expectSaga(bidSaga, bidService, tradeServiceMock)
-          .provide([
-            [getContext('history'), { location: { pathname: 'aPath' } }],
-            [select(getWallet), wallet],
-            [call(waitForTx, txHash), Promise.resolve()]
-          ])
-          .put(acceptBidSuccess(bid))
-          .dispatch(acceptBidRequest(bid))
-          .run({ silenceTimeout: true })
+      describe('and the trade is the one behind the bid', () => {
+        it('should dispatch an action signaling the success of the action handling', () => {
+          return expectSaga(bidSaga, bidService, tradeServiceMock)
+            .provide([
+              [getContext('history'), { location: { pathname: 'aPath' } }],
+              [select(getNft, bid.contractAddress, '1'), null],
+              [select(getWallet), wallet],
+              [call(waitForTx, txHash), Promise.resolve()]
+            ])
+            .put(acceptBidSuccess(bid))
+            .dispatch(acceptBidRequest(bid))
+            .run({ silenceTimeout: true })
+            .then(() => {
+              expect(tradeServiceMock.accept).toHaveBeenCalledWith(trade, wallet.address)
+            })
+        })
+      })
+
+      describe('and the bid is for an item and the trade is the one behind it', () => {
+        beforeEach(() => {
+          bid = {
+            contractAddress: nftAddress,
+            itemId: '7',
+            bidder,
+            chainId: ChainId.ETHEREUM_SEPOLIA,
+            network: Network.ETHEREUM,
+            tradeId: 'atrade-id',
+            price: '123'
+          } as Bid
+          trade = {
+            ...trade,
+            received: [
+              { assetType: TradeAssetType.COLLECTION_ITEM, contractAddress: nftAddress, itemId: '7', extra: '', beneficiary: bidder }
+            ]
+          }
+        })
+
+        it('should dispatch an action signaling the success of the action handling', () => {
+          return expectSaga(bidSaga, bidService, tradeServiceMock)
+            .provide([
+              [getContext('history'), { location: { pathname: 'aPath' } }],
+              [select(getWallet), wallet],
+              [call(waitForTx, txHash), Promise.resolve()]
+            ])
+            .put(acceptBidSuccess(bid))
+            .dispatch(acceptBidRequest(bid))
+            .run({ silenceTimeout: true })
+            .then(() => {
+              expect(tradeServiceMock.accept).toHaveBeenCalledWith(trade, wallet.address)
+            })
+        })
+      })
+
+      describe.each<[string, (trade: Trade) => Trade]>([
+        ['pays another price', t => ({ ...t, sent: [{ ...t.sent[0], amount: '1' }] }) as Trade],
+        ['pays in another token', t => ({ ...t, sent: [{ ...t.sent[0], contractAddress: '0x00000000000000000000000000000000000000C3' }] })],
+        ['pays a price pegged to USD', t => ({ ...t, sent: [{ ...t.sent[0], assetType: TradeAssetType.USD_PEGGED_MANA }] }) as Trade],
+        ['asks for another token', t => ({ ...t, received: [{ ...t.received[0], tokenId: '2' }] }) as Trade],
+        [
+          'asks for a token of another contract',
+          t => ({ ...t, received: [{ ...t.received[0], contractAddress: '0x00000000000000000000000000000000000000C2' }] })
+        ],
+        ['was signed by another address', t => ({ ...t, signer: '0x00000000000000000000000000000000000000Dd' })],
+        ['belongs to another chain', t => ({ ...t, chainId: ChainId.MATIC_AMOY })],
+        ['asks for a second asset', t => ({ ...t, received: [...t.received, { ...t.received[0], tokenId: '2' }] }) as Trade],
+        ['pays with a second asset', t => ({ ...t, sent: [...t.sent, { ...t.sent[0] }] })],
+        ['settles on a contract that is not a marketplace', t => ({ ...t, contract: '0x00000000000000000000000000000000000000C4' })],
+        [
+          'settles on the marketplace of another chain',
+          t => ({
+            ...t,
+            contract: getTransactionContract(TransactionContractName.OffChainMarketplaceV2, ChainId.MATIC_MAINNET).address
+          })
+        ],
+        ['has no contract', t => ({ ...t, contract: undefined }) as unknown as Trade]
+      ])('and the trade %s', (_description, change) => {
+        beforeEach(() => {
+          trade = change(trade)
+        })
+
+        it('should dispatch an action signaling the failure without accepting the trade', () => {
+          return expectSaga(bidSaga, bidService, tradeServiceMock)
+            .provide([
+              [getContext('history'), { location: { pathname: 'aPath' } }],
+              [select(getNft, bid.contractAddress, '1'), null],
+              [select(getWallet), wallet]
+            ])
+            .put(acceptBidFailure(bid, BID_CHANGED_ERROR))
+            .dispatch(acceptBidRequest(bid))
+            .run({ silenceTimeout: true })
+            .then(() => {
+              expect(tradeServiceMock.accept).not.toHaveBeenCalled()
+            })
+        })
       })
     })
   })

@@ -144,6 +144,18 @@ describe('when the estate composition on screen is the one the registry holds', 
     expect(confirm).toHaveBeenCalled()
     expect(onExecuteOrder.mock.calls[0][2]).toBe(FROZEN_FINGERPRINT)
   })
+
+  it('should execute the order saying which unit its price was shown in', async () => {
+    const { onExecuteOrder, onAuthorizedAction } = renderModal({
+      status: EstateSnapshotStatus.READY,
+      fingerprint: FROZEN_FINGERPRINT
+    })
+
+    await buy(onAuthorizedAction)
+
+    await waitFor(() => expect(onExecuteOrder).toHaveBeenCalled())
+    expect(onExecuteOrder.mock.calls[0][5]).toBe(false)
+  })
 })
 
 describe('when the composition moved between opening the checkout and signing', () => {

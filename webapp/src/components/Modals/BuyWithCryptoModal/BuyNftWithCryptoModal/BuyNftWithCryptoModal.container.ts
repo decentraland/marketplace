@@ -30,8 +30,8 @@ const mapState = (state: RootState): MapStateProps => {
 const mapDispatch = (dispatch: Dispatch, ownProps: OwnProps): MapDispatchProps =>
   bindActionCreators(
     {
-      onExecuteOrder: (order: Order, nft: NFT, fingerprint?: string, silent?: boolean, useCredits?: boolean) =>
-        executeOrderRequest(order, nft, fingerprint, silent, useCredits),
+      onExecuteOrder: (order: Order, nft: NFT, fingerprint?: string, silent?: boolean, useCredits?: boolean, isUSDPegged?: boolean) =>
+        executeOrderRequest(order, nft, fingerprint, silent, useCredits, isUSDPegged),
       onExecuteOrderCrossChain: (route: Route) =>
         buyItemCrossChainRequest(ownProps.metadata.nft as unknown as Item, route, ownProps.metadata.order),
       onExecuteOrderWithCard: (nft: NFT, order?: Order, useCredits = false) => executeOrderWithCardRequest(nft, order, useCredits)

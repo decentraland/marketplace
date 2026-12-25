@@ -15,6 +15,7 @@ import { CONNECT_WALLET_SUCCESS, ConnectWalletSuccessAction } from 'decentraland
 import { ErrorCode } from 'decentraland-transactions'
 import { isErrorWithMessage } from '../../lib/error'
 import { isStolenNFT, STOLEN_NFT_BUY_ERROR } from '../../lib/stolenNfts'
+import { assertTradeOfOrder } from '../../utils/reviewedTrade'
 import { buyAssetWithCard } from '../asset/utils'
 import { getIsCreditsEnabled, getIsOffchainPublicNFTOrdersEnabled } from '../features/selectors'
 import { waitForFeatureFlagsToBeLoaded } from '../features/utils'
@@ -163,7 +164,7 @@ export function* orderSaga(tradeService: TradeService) {
   }
 
   function* handleExecuteOrderRequest(action: ExecuteOrderRequestAction) {
-    const { order, nft, fingerprint, silent, useCredits } = action.payload
+    const { order, nft, fingerprint, silent, useCredits, isUSDPegged } = action.payload
 
     try {
       if (isStolenNFT(nft)) {
@@ -199,6 +200,11 @@ export function* orderSaga(tradeService: TradeService) {
         }
 
         const trade: Trade = yield call([tradeService, 'fetchTrade'], order.tradeId)
+
+        // The trade is read by id, after the buyer reviewed the order. Accept it only if it is the trade
+        // behind that order: the same token, from the same owner, for the same price in the unit the
+        // checkout showed, on a marketplace of the order's chain.
+        assertTradeOfOrder(trade, order, isUSDPegged)
 
         // An Estate's transfer is bound to a fingerprint the seller signed into the trade, and the
         // registry verifies it at settlement. Accepting that trade means receiving whatever composition

@@ -623,6 +623,7 @@
     "not_enough_mana_on_bid_placed": "No tienes suficiente MANA para pagar por esta oferta",
     "invalid_fingerprint_on_bid_placed": "Este artículo ha sido modificado desde que realizaste esta oferta y ya no es valida, a menos que la actualices",
     "item_not_available": "Ya no hay stock disponible para este artículo.",
+    "changed_since_reviewed": "Esta oferta no se puede aceptar aquí. No coincide con lo que se muestra: puede pagar en una unidad distinta de MANA o haber cambiado desde que la revisó.",
     "created_at": "Creada"
   },
   "transaction_history": {
@@ -1152,6 +1153,14 @@
     "listing_unavailable": {
       "title": "Esta publicación ya no está disponible",
       "body": "El vendedor ya no permite transferir este artículo, por lo que no se puede comprar en este momento. Pruebe con otra publicación."
+    },
+    "listing_changed": {
+      "title": "La publicación cambió",
+      "body": "Esta publicación ya no es la que revisó, por lo que no se compró nada. Recargue la página e inténtelo de nuevo."
+    },
+    "item_changed": {
+      "title": "El artículo cambió",
+      "body": "La publicación de este artículo ya no es la que revisó, por lo que no se compró nada. Recargue la página e inténtelo de nuevo."
     },
     "contract_account": {
       "title": "No soportado",

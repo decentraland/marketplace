@@ -115,6 +115,18 @@ describe('when minting an item whose listing is priced in USD', () => {
         expect.objectContaining({ authorizationType: AuthorizationType.ALLOWANCE, requiredAllowanceInWei: convertedMana })
       )
     })
+
+    it('should buy the item saying that its price was shown in USD', async () => {
+      const onAuthorizedAction = jest.fn()
+      const onBuyItem = jest.fn()
+      renderModal({ onAuthorizedAction, onBuyItem })
+
+      await userEvent.click(screen.getByRole('button', { name: 'buy' }))
+      const { onAuthorized } = (onAuthorizedAction.mock.calls[0] as [{ onAuthorized: () => void }])[0]
+      onAuthorized()
+
+      expect(onBuyItem).toHaveBeenCalledWith(expect.objectContaining({ tradeId: 'a-trade' }), false, true)
+    })
   })
 
   describe('and the MANA to charge cannot be resolved', () => {

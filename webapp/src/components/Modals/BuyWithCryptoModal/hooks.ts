@@ -12,6 +12,7 @@ import { API_SIGNER } from '../../../lib/api'
 import { NFT } from '../../../modules/nft/types'
 import { MARKETPLACE_SERVER_URL } from '../../../modules/vendor/decentraland'
 import * as events from '../../../utils/events'
+import { assertTradeOfItem, assertTradeOfOrder } from '../../../utils/reviewedTrade'
 import { getOnChainTrade } from '../../../utils/trades'
 import { estimateBuyNftGas, estimateMintNftGas, estimateNameMintingGas, formatPrice, getShouldUseMetaTx, getTokenBalance } from './utils'
 
@@ -192,6 +193,8 @@ export const useCrossChainMintNftRoute = (
    * USD wei and would route the wrong amount. See `useCheckoutPriceInMana`.
    */
   priceInMana: string,
+  /** Whether the price was shown as USD-pegged. The trade has to be priced in the unit that was shown. */
+  isUSDPegged: boolean,
   assetChainId: ChainId,
   selectedToken: Token,
   selectedChain: ChainId,
@@ -216,13 +219,16 @@ export const useCrossChainMintNftRoute = (
         },
         fetchTradeData: async () => {
           const trade = await new TradeService(API_SIGNER, MARKETPLACE_SERVER_URL, () => undefined).fetchTrade(item.tradeId as string)
+          // The route is built around this trade and ends at its `contract`, so it has to be the one behind
+          // the item being reviewed: the same item, for the same price and unit, on a marketplace of its chain.
+          assertTradeOfItem(trade, item, isUSDPegged)
           return {
             marketplaceAddress: trade.contract,
             onChainTrade: getOnChainTrade(trade, fromAddress)
           }
         }
       }),
-    [item]
+    [item, isUSDPegged]
   )
 
   return useCrossChainRoute(
@@ -241,6 +247,8 @@ export const useCrossChainBuyNftRoute = (
   order: Order,
   /** MANA wei to land on the destination chain — see the note on {@link useCrossChainMintNftRoute}. */
   priceInMana: string,
+  /** Whether the price was shown as USD-pegged — see the note on {@link useCrossChainMintNftRoute}. */
+  isUSDPegged: boolean,
   assetChainId: ChainId,
   selectedToken: Token,
   selectedChain: ChainId,
@@ -265,6 +273,10 @@ export const useCrossChainBuyNftRoute = (
                 const trade = await new TradeService(API_SIGNER, MARKETPLACE_SERVER_URL, () => undefined).fetchTrade(
                   order.tradeId as string
                 )
+                // The route is built around this trade and ends at its `contract`, so it has to be the one
+                // behind the order being reviewed: the same token, for the same price and unit, on a
+                // marketplace of its chain.
+                assertTradeOfOrder(trade, order, isUSDPegged)
                 return {
                   marketplaceAddress: trade.contract,
                   onChainTrade: getOnChainTrade(trade, wallet.address)
@@ -273,7 +285,7 @@ export const useCrossChainBuyNftRoute = (
             : undefined,
         slippage
       }),
-    [order]
+    [order, isUSDPegged]
   )
 
   return useCrossChainRoute(
