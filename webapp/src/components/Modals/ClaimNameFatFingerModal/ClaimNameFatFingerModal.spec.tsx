@@ -218,6 +218,15 @@ describe('ClaimNameFatFingerModal', () => {
         const { getByTestId } = renderedModal
         expect(getByTestId('credits-toggle')).toBeInTheDocument()
       })
+
+      // NAMEs are paid with Ethereum MANA, so the button must not advertise Polygon MANA.
+      it('should show the Ethereum MANA icon on the buy with MANA button', () => {
+        const { getByTestId } = renderedModal
+        const cryptoButton = getByTestId(CRYPTO_PAYMENT_METHOD_DATA_TESTID)
+
+        expect(cryptoButton.querySelector('.mana .ethereum')).not.toBeNull()
+        expect(cryptoButton.querySelector('.mana .matic')).toBeNull()
+      })
     })
 
     describe('and user has credits but toggle is off', () => {
