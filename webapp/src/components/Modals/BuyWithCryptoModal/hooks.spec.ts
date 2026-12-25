@@ -1,10 +1,21 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import ethersModule, { BigNumber, ethers } from 'ethers'
 import { ChainId, Network, Order, Item } from '@dcl/schemas'
+import { getAnalytics } from 'decentraland-dapps/dist/modules/analytics'
 import { Wallet } from 'decentraland-dapps/dist/modules/wallet'
-import { NATIVE_TOKEN, Token } from 'decentraland-transactions/crossChain'
+import { CrossChainProvider, NATIVE_TOKEN, Route, Token } from 'decentraland-transactions/crossChain'
+import { ContractName, getContract } from 'decentraland-transactions'
 import { NFT } from '../../../modules/nft/types'
-import { useShouldUseCrossChainProvider, useNameMintingGasCost, useTokenBalance, useBuyNftGasCost, useMintingNftGasCost } from './hooks'
+import * as events from '../../../utils/events'
+import {
+  ROUTE_REFRESH_INTERVAL,
+  useShouldUseCrossChainProvider,
+  useNameMintingGasCost,
+  useTokenBalance,
+  useBuyNftGasCost,
+  useMintingNftGasCost,
+  useCrossChainNameMintingRoute
+} from './hooks'
 import { estimateBuyNftGas, estimateMintNftGas, estimateNameMintingGas } from './utils'
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-explicit-any
@@ -41,6 +52,11 @@ jest.mock('./utils', () => {
     estimateBuyNftGas: jest.fn()
   }
 })
+
+jest.mock('decentraland-dapps/dist/modules/analytics', () => ({
+  ...jest.requireActual<typeof import('decentraland-dapps/dist/modules/analytics')>('decentraland-dapps/dist/modules/analytics'),
+  getAnalytics: jest.fn()
+}))
 
 jest.mock('decentraland-dapps/dist/lib', () => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-return
@@ -641,6 +657,213 @@ describe('when using the use token balance hook', () => {
         expect(result.current.isFetchingBalance).toBe(false)
       })
       expect(result.current.tokenBalance).toEqual(BigNumber.from(3232))
+    })
+  })
+})
+
+describe('when using the cross-chain route hook', () => {
+  let mana: Token
+  let usdc: Token
+  let eth: Token
+  let providerTokens: Token[]
+  let wallet: Wallet
+  let crossChainProvider: CrossChainProvider
+  let track: jest.Mock
+  let resolveRoute: Record<string, (route: Route) => void>
+  let rejectRoute: Record<string, (error: Error) => void>
+
+  const buildRoute = (fromAmount: string) =>
+    ({
+      route: { estimate: { gasCosts: [{ amount: '0', token: { symbol: 'ETH', decimals: 18 } }], feeCosts: [] }, params: { fromAmount } }
+    }) as unknown as Route
+
+  const renderRouteHook = () =>
+    renderHook(
+      ({ selectedToken }) =>
+        useCrossChainNameMintingRoute(
+          'aName',
+          '100000000000000000000',
+          ChainId.ETHEREUM_MAINNET,
+          selectedToken,
+          ChainId.ETHEREUM_MAINNET,
+          providerTokens,
+          crossChainProvider,
+          wallet,
+          false
+        ),
+      { initialProps: { selectedToken: usdc } }
+    )
+
+  beforeEach(() => {
+    const chainId = ChainId.ETHEREUM_MAINNET.toString()
+    mana = {
+      symbol: 'MANA',
+      address: getContract(ContractName.MANAToken, ChainId.ETHEREUM_MAINNET).address,
+      chainId,
+      decimals: 18
+    } as Token
+    usdc = { symbol: 'USDC', address: '0x1', chainId, decimals: 6 } as Token
+    eth = { symbol: 'ETH', address: NATIVE_TOKEN, chainId, decimals: 18 } as Token
+    providerTokens = [mana, usdc, eth]
+    wallet = { address: '0x2', network: Network.ETHEREUM } as Wallet
+    track = jest.fn()
+    ;(getAnalytics as jest.Mock).mockReturnValue({ track })
+    resolveRoute = {}
+    rejectRoute = {}
+    crossChainProvider = {
+      isLibInitialized: () => true,
+      getFromAmount: jest.fn().mockResolvedValue('1'),
+      getRegisterNameRoute: jest.fn().mockImplementation(
+        ({ fromToken }: { fromToken: string }) =>
+          new Promise((resolve, reject) => {
+            resolveRoute[fromToken] = resolve
+            rejectRoute[fromToken] = reject
+          })
+      )
+    } as unknown as CrossChainProvider
+  })
+
+  afterEach(() => {
+    ;(getAnalytics as jest.Mock).mockReset()
+    jest.clearAllMocks()
+  })
+
+  describe('and the route fails', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      result = renderRouteHook().result
+      await waitFor(() => expect(rejectRoute[usdc.address]).toBeDefined())
+      await act(() => Promise.resolve(rejectRoute[usdc.address](new Error('No route'))))
+    })
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('should report the route as failed', () => {
+      expect(result.current.routeFailed).toBe(true)
+    })
+
+    it('should track the error', () => {
+      expect(track).toHaveBeenCalledWith(events.ERROR_GETTING_ROUTE, expect.objectContaining({ selectedToken: usdc }))
+    })
+  })
+
+  describe('and the route of the previously selected token arrives after the one of the current token', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+    let ethRoute: Route
+
+    beforeEach(async () => {
+      ethRoute = buildRoute('30000000000000000')
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      hook.rerender({ selectedToken: eth })
+      await waitFor(() => expect(resolveRoute[eth.address]).toBeDefined())
+      await act(() => Promise.resolve(resolveRoute[eth.address](ethRoute)))
+      await act(() => Promise.resolve(resolveRoute[usdc.address](buildRoute('5000000'))))
+    })
+
+    it('should return the route of the current token', () => {
+      expect(result.current.route).toBe(ethRoute)
+    })
+
+    it('should return the amount of the current token', () => {
+      expect(result.current.fromAmount).toBe('0.030000')
+    })
+  })
+
+  describe('and the route of the previously selected token fails while the one of the current token loads', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      hook.rerender({ selectedToken: eth })
+      await waitFor(() => expect(resolveRoute[eth.address]).toBeDefined())
+      await act(() => Promise.resolve(rejectRoute[usdc.address](new Error('No route'))))
+    })
+
+    it('should not report the route as failed', () => {
+      expect(result.current.routeFailed).toBe(false)
+    })
+
+    it('should still be fetching the route of the current token', () => {
+      expect(result.current.isFetchingRoute).toBe(true)
+    })
+  })
+
+  describe('and a background refresh fails', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+    let route: Route
+    let stopRefreshing: () => void
+
+    beforeEach(async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      route = buildRoute('5000000')
+      result = renderRouteHook().result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      await act(() => Promise.resolve(resolveRoute[usdc.address](route)))
+      jest.spyOn(Date, 'now').mockReturnValue(Date.now() + ROUTE_REFRESH_INTERVAL)
+      stopRefreshing = result.current.keepRouteFresh()
+      await waitFor(() => expect(crossChainProvider.getRegisterNameRoute).toHaveBeenCalledTimes(2))
+      await act(() => Promise.resolve(rejectRoute[usdc.address](new Error('No route'))))
+    })
+
+    afterEach(() => {
+      stopRefreshing()
+      jest.restoreAllMocks()
+    })
+
+    it('should not report the route as failed', () => {
+      expect(result.current.routeFailed).toBe(false)
+    })
+
+    it('should keep the current route', () => {
+      expect(result.current.route).toBe(route)
+    })
+
+    it('should not track an error the user does not see', () => {
+      expect(track).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('and the user goes back to a payment that needs no route once the route arrived', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      await act(() => Promise.resolve(resolveRoute[usdc.address](buildRoute('5000000'))))
+      hook.rerender({ selectedToken: mana })
+    })
+
+    it('should not return a route', () => {
+      expect(result.current.route).toBeUndefined()
+    })
+  })
+
+  describe('and the user goes back to a payment that needs no route while it loads', () => {
+    let result: ReturnType<typeof renderRouteHook>['result']
+
+    beforeEach(async () => {
+      const hook = renderRouteHook()
+      result = hook.result
+      await waitFor(() => expect(resolveRoute[usdc.address]).toBeDefined())
+      hook.rerender({ selectedToken: mana })
+      await act(() => Promise.resolve(resolveRoute[usdc.address](buildRoute('5000000'))))
+    })
+
+    it('should not return a route', () => {
+      expect(result.current.route).toBeUndefined()
+    })
+
+    it('should not be fetching a route', () => {
+      expect(result.current.isFetchingRoute).toBe(false)
     })
   })
 })

@@ -1,5 +1,5 @@
 import { Context as ResponsiveContext } from 'react-responsive'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { act, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BigNumber } from 'ethers'
 import { BodyShape, ChainId, Item, NFTCategory, Network, Rarity, WearableCategory } from '@dcl/schemas'
@@ -20,7 +20,7 @@ import {
   BuyWithCryptoModal,
   PRICE_TOO_LOW_TEST_ID
 } from './BuyWithCryptoModal'
-import { useTokenBalance } from './hooks'
+import { ROUTE_MAX_AGE, ROUTE_REFRESH_INTERVAL, useCrossChainNameMintingRoute, useTokenBalance } from './hooks'
 import { CHAIN_SELECTOR_DATA_TEST_ID, PAY_WITH_DATA_TEST_ID, TOKEN_SELECTOR_DATA_TEST_ID } from './PaymentSelector'
 import { FREE_TX_COVERED_TEST_ID } from './PurchaseTotal'
 import { DEFAULT_CHAINS, TESTNET_DEFAULT_CHAINS } from './utils'
@@ -420,7 +420,10 @@ async function renderBuyWithCryptoModal(props: Partial<Props> = {}, initialEntri
       routeFeeCost: undefined,
       routeTotalUSDCost: undefined,
       isFetchingRoute: false,
-      routeFailed: false
+      routeFailed: false,
+      isRouteExpired: () => false,
+      refetchRoute: jest.fn(),
+      keepRouteFresh: () => jest.fn()
     }),
     onGetGasCost: jest
       .fn<ReturnType<OnGetGasCost>, Parameters<OnGetGasCost>>()
@@ -432,16 +435,16 @@ async function renderBuyWithCryptoModal(props: Partial<Props> = {}, initialEntri
     onGetMana: jest.fn(),
     onClose: jest.fn()
   }
-  const rendered = renderWithProviders(
+  const getModal = (updatedProps: Partial<Props> = {}) => (
     <ResponsiveContext.Provider value={{ width: 900 }}>
-      <BuyWithCryptoModal {...defaultProps} {...props} />
-    </ResponsiveContext.Provider>,
-    { initialEntries }
+      <BuyWithCryptoModal {...defaultProps} {...props} {...updatedProps} />
+    </ResponsiveContext.Provider>
   )
+  const rendered = renderWithProviders(getModal(), { initialEntries })
 
   await waitFor(() => expect(rendered.findByTestId(PAY_WITH_DATA_TEST_ID)))
 
-  return rendered
+  return { ...rendered, updateProps: (updatedProps: Partial<Props>) => rendered.rerender(getModal(updatedProps)) }
 }
 
 const createOnGetCrossChainRouteMockForUSDC = (route: Route, chainId: ChainId, fromAmount: string) => {
@@ -469,7 +472,10 @@ const createOnGetCrossChainRouteMockForUSDC = (route: Route, chainId: ChainId, f
     },
     routeTotalUSDCost: 1000,
     isFetchingRoute: false,
-    routeFailed: false
+    routeFailed: false,
+    isRouteExpired: () => false,
+    refetchRoute: jest.fn(),
+    keepRouteFresh: () => jest.fn()
   })
 }
 
@@ -1411,6 +1417,296 @@ describe('BuyWithCryptoModal', () => {
 
             expect(await findByTestId(BUY_WITH_CARD_TEST_ID)).toBeInTheDocument()
           })
+        })
+      })
+    })
+  })
+
+  describe('and the user pays with a token that needs a cross-chain route', () => {
+    let getRouteMock: jest.Mock
+    let firstRoute: Route
+    let secondRoute: Route
+    let rendered: Awaited<ReturnType<typeof renderBuyWithCryptoModal>>
+
+    const buildRoute = (fromAmount: string) =>
+      ({
+        route: {
+          ...MOCKED_ROUTE,
+          estimate: { ...MOCKED_ROUTE.estimate, gasCosts: [{ amount: '0', token: { symbol: 'USDC', decimals: 6 } }], feeCosts: [] },
+          params: { ...MOCKED_ROUTE.params, fromAmount }
+        }
+      }) as unknown as Route
+
+    const openCheckoutPayingWithUSDC = async (props: Partial<Props>) => {
+      rendered = await renderBuyWithCryptoModal(props)
+      fireEvent.click(rendered.getByTestId(TOKEN_SELECTOR_DATA_TEST_ID))
+      fireEvent.click(await rendered.findByText('USDC'))
+      await rendered.findAllByText(/1\.11/)
+    }
+
+    const advanceTime = (time: number) => act(() => jest.advanceTimersByTimeAsync(time))
+
+    beforeEach(async () => {
+      // Only the interval and the clock, which are what the refresh and the expiry of the route depend on
+      jest.useFakeTimers({
+        doNotFake: [
+          'setTimeout',
+          'clearTimeout',
+          'setImmediate',
+          'clearImmediate',
+          'queueMicrotask',
+          'nextTick',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'performance'
+        ]
+      })
+      mockUseTokenBalance(false, BigNumber.from('200000000'))
+      firstRoute = buildRoute('1110000')
+      secondRoute = buildRoute('2220000')
+      getRouteMock = jest.fn().mockResolvedValueOnce(firstRoute)
+      crossChainProvider.getFromAmount = jest.fn().mockResolvedValue('1')
+      crossChainProvider.getRegisterNameRoute = getRouteMock
+      modalProps = {
+        ...modalProps,
+        wallet: { ...modalProps.wallet, address: '0x1', chainId: ChainId.ETHEREUM_MAINNET, network: Network.ETHEREUM } as unknown as Wallet,
+        metadata: { asset: { ...MOCKED_ITEM, network: Network.ETHEREUM, chainId: ChainId.ETHEREUM_MAINNET } as Asset },
+        onGetCrossChainRoute: (selectedToken, selectedChain, providerTokens, provider, wallet) =>
+          useCrossChainNameMintingRoute(
+            'aName',
+            (MOCKED_ITEM as Item).price,
+            ChainId.ETHEREUM_MAINNET,
+            selectedToken,
+            selectedChain,
+            providerTokens,
+            provider,
+            wallet,
+            false
+          )
+      }
+      await openCheckoutPayingWithUSDC(modalProps)
+    })
+
+    afterEach(() => {
+      rendered.unmount()
+      jest.useRealTimers()
+    })
+
+    describe('and the refresh interval has not elapsed', () => {
+      beforeEach(async () => {
+        await advanceTime(ROUTE_REFRESH_INTERVAL - 1000)
+      })
+
+      it('should not get another route', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    describe('and the refresh interval elapses', () => {
+      let resolveRefresh: (route: Route) => void
+
+      beforeEach(async () => {
+        getRouteMock.mockReturnValueOnce(new Promise(resolve => (resolveRefresh = resolve)))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+      })
+
+      it('should get a new route', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(2)
+      })
+
+      it('should keep the current amount and the buy button enabled while the new route loads', () => {
+        expect(rendered.getAllByText(/1\.11/).length).toBeGreaterThan(0)
+        expect(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID)).toBeEnabled()
+      })
+
+      describe('and the new route arrives', () => {
+        beforeEach(async () => {
+          await act(() => Promise.resolve(resolveRefresh(secondRoute)))
+        })
+
+        it('should show the amount of the new route', () => {
+          expect(rendered.getAllByText(/2\.22/).length).toBeGreaterThan(0)
+        })
+
+        it('should buy with the new route', () => {
+          fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+          expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+        })
+
+        it('should keep refreshing the route', async () => {
+          getRouteMock.mockResolvedValueOnce(firstRoute)
+          await advanceTime(ROUTE_REFRESH_INTERVAL)
+          expect(getRouteMock).toHaveBeenCalledTimes(3)
+        })
+      })
+    })
+
+    describe('and the purchase is being confirmed when the refresh interval elapses', () => {
+      beforeEach(async () => {
+        rendered.updateProps({ isBuyingAsset: true })
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+      })
+
+      it('should not get another route', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    describe('and the wallet is read again while the purchase is being confirmed', () => {
+      beforeEach(async () => {
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ isBuyingAsset: true })
+        rendered.updateProps({ isBuyingAsset: true, wallet: { ...modalProps.wallet } as Wallet })
+        await advanceTime(0)
+      })
+
+      it('should not get another route', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+
+      it('should keep showing the amount being bought', () => {
+        expect(rendered.getAllByText(/1\.11/).length).toBeGreaterThan(0)
+      })
+    })
+
+    describe('and the user changes the account while a refresh is loading', () => {
+      beforeEach(async () => {
+        getRouteMock.mockReturnValueOnce(new Promise(() => undefined))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ wallet: { ...modalProps.wallet, address: '0x2' } as Wallet })
+        await advanceTime(0)
+      })
+
+      it('should buy with the route of the new account', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+      })
+    })
+
+    describe('and the user changes the account after a refresh failed', () => {
+      beforeEach(async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined)
+        getRouteMock.mockRejectedValueOnce(new Error('Too many quote requests'))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ wallet: { ...modalProps.wallet, address: '0x2' } as Wallet })
+        await advanceTime(0)
+      })
+
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('should buy with the route of the new account', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+      })
+    })
+
+    describe('and the user cancels the purchase once the route has expired', () => {
+      beforeEach(async () => {
+        rendered.updateProps({ isBuyingAsset: true })
+        await advanceTime(ROUTE_MAX_AGE)
+        getRouteMock.mockResolvedValueOnce(secondRoute)
+        rendered.updateProps({ isBuyingAsset: false })
+        await advanceTime(0)
+      })
+
+      it('should buy with a new route when the user tries again', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
+      })
+    })
+
+    describe('and the user cancels the purchase before the refresh interval elapses', () => {
+      beforeEach(async () => {
+        rendered.updateProps({ isBuyingAsset: true })
+        await advanceTime(ROUTE_REFRESH_INTERVAL - 1000)
+        rendered.updateProps({ isBuyingAsset: false })
+        await advanceTime(0)
+      })
+
+      it('should not get another route yet', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    describe('and the purchase starts while a refresh is loading', () => {
+      beforeEach(async () => {
+        let resolveRefresh: (route: Route) => void = () => undefined
+        getRouteMock.mockReturnValueOnce(new Promise(resolve => (resolveRefresh = resolve)))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+        rendered.updateProps({ isBuyingAsset: true })
+        await act(() => Promise.resolve(resolveRefresh(secondRoute)))
+      })
+
+      it('should keep showing the amount being bought', () => {
+        expect(rendered.getAllByText(/1\.11/).length).toBeGreaterThan(0)
+      })
+    })
+
+    describe('and the page is hidden when the refresh interval elapses', () => {
+      let hiddenSpy: jest.SpyInstance
+
+      beforeEach(async () => {
+        hiddenSpy = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+      })
+
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('should not get another route', () => {
+        expect(getRouteMock).toHaveBeenCalledTimes(1)
+      })
+
+      describe('and the user comes back to the page', () => {
+        beforeEach(async () => {
+          getRouteMock.mockResolvedValueOnce(secondRoute)
+          hiddenSpy.mockReturnValue(false)
+          fireEvent(document, new Event('visibilitychange'))
+          await advanceTime(0)
+        })
+
+        it('should show the amount of a new route', () => {
+          expect(rendered.getAllByText(/2\.22/).length).toBeGreaterThan(0)
+        })
+      })
+    })
+
+    describe('and the refreshes fail', () => {
+      beforeEach(async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined)
+        getRouteMock.mockRejectedValueOnce(new Error('Too many quote requests'))
+        await advanceTime(ROUTE_REFRESH_INTERVAL)
+      })
+
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('should keep offering the current route until it expires', () => {
+        fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(firstRoute)
+      })
+
+      describe('and the user buys once the route has expired', () => {
+        beforeEach(async () => {
+          await advanceTime(ROUTE_MAX_AGE - ROUTE_REFRESH_INTERVAL)
+          getRouteMock.mockResolvedValueOnce(secondRoute)
+          fireEvent.click(rendered.getByTestId(BUY_NOW_BUTTON_TEST_ID))
+        })
+
+        it('should not buy with the expired route', () => {
+          expect(modalProps.onBuyCrossChain).not.toHaveBeenCalled()
+        })
+
+        it('should show the amount of a new route and buy with it when the user confirms again', async () => {
+          await rendered.findAllByText(/2\.22/)
+          fireEvent.click(await rendered.findByTestId(BUY_NOW_BUTTON_TEST_ID))
+          expect(modalProps.onBuyCrossChain).toHaveBeenCalledWith(secondRoute)
         })
       })
     })
