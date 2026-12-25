@@ -3,7 +3,6 @@ import { useDispatch, useSelector } from 'react-redux'
 import addDays from 'date-fns/addDays'
 import formatDate from 'date-fns/format'
 import isValid from 'date-fns/isValid'
-import { ethers } from 'ethers'
 import { Network, NFTCategory, Contract } from '@dcl/schemas'
 import { ChainButton, Modal, withAuthorizedAction } from 'decentraland-dapps/dist/containers'
 import { AuthorizedAction } from 'decentraland-dapps/dist/containers/withAuthorizedAction/AuthorizationModal'
@@ -26,6 +25,7 @@ import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import { ListingPrice } from '../../ListingPrice'
 import { ManaField } from '../../ManaField'
 import { PreviousListing } from '../../OnSaleOrRentList/OnSaleListElement/PreviousListing'
+import { useSellPrice } from '../../SellPage/SellModal/hooks'
 import { mustCancelBeforeListing, showPriceBelowMarketValueWarning } from '../../SellPage/SellModal/utils'
 import { Props } from './SellModal.types'
 import styles from './SellModal.module.css'
@@ -68,7 +68,7 @@ const SellModal = ({
 
   const isUpdate = order !== null
 
-  const [price, setPrice] = useState<string>(isUpdate ? ethers.utils.formatEther(order.price) : '')
+  const [price, setPrice] = useSellPrice(order, nft.network)
 
   const [expiresAt, setExpiresAt] = useState(() => {
     let exp = order?.expiresAt

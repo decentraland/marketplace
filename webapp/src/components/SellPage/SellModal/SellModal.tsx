@@ -31,6 +31,7 @@ import { EstateCompositionWarning } from '../../EstateCompositionWarning'
 import { Mana } from '../../Mana'
 import { ManaField } from '../../ManaField'
 import { PreviousListing } from '../../OnSaleOrRentList/OnSaleListElement/PreviousListing'
+import { useSellPrice } from './hooks'
 import { mustCancelBeforeListing, showPriceBelowMarketValueWarning } from './utils'
 import { Props } from './SellModal.types'
 
@@ -60,7 +61,7 @@ const SellModal = (props: Props) => {
 
   const offchainEnabled = useSelector(getIsOffchainPublicNFTOrdersEnabled)
   const shouldRemoveListing = mustCancelBeforeListing(order, offchainEnabled)
-  const [price, setPrice] = useState<string>(isUpdate ? ethers.utils.formatEther(order.price) : '')
+  const [price, setPrice] = useSellPrice(order, nft.network)
   // The listing records which LANDs the Estate contains, so it is created against
   // the composition read when this page opened — the one shown alongside it — and
   // not against whatever the registry holds by the time the listing is signed.
