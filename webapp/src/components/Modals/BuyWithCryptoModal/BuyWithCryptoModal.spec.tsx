@@ -510,15 +510,81 @@ describe('BuyWithCryptoModal', () => {
     }
   })
 
+  describe('when paying in MANA on the asset network', () => {
+    it.each([
+      [ChainId.ETHEREUM_MAINNET, Network.ETHEREUM, 'ethereum', 'eth'],
+      [ChainId.MATIC_MAINNET, Network.MATIC, 'polygon', 'pol']
+    ] as const)('offers optional funding only while short on chain %s', async (chainId, network, chain, token) => {
+      const wallet = { ...modalProps.wallet, chainId, network } as Wallet
+      const { getByText, getAllByRole, queryByText, updateProps } = await renderBuyWithCryptoModal({
+        ...modalProps,
+        metadata: { asset: { ...MOCKED_ITEM, chainId, network } },
+        price: '1000000000000000000',
+        wallet
+      })
+
+      const summary = getByText(/Bitpont$/)
+      const details = summary.closest('details')
+      expect(details).not.toHaveAttribute('open')
+      await userEvent.click(summary)
+      expect(details).toHaveAttribute('open')
+      expect(details).toHaveTextContent(/may charge fees/)
+      const links = getAllByRole('link', { name: /^(Swap|Bridge)/ })
+      expect(links.map(link => link.getAttribute('href'))).toEqual([
+        `https://www.bitpont.com/swap/${chain}/${token}/mana/`,
+        `https://www.bitpont.com/bridge/solana/usdc/${chain}/mana/`
+      ])
+      links.forEach(link => {
+        expect(link).toHaveAttribute('target', '_blank')
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      })
+      expect(modalProps.onBuyNatively).not.toHaveBeenCalled()
+      expect(modalProps.onBuyCrossChain).not.toHaveBeenCalled()
+
+      updateProps({ wallet: { ...wallet, networks: { ...wallet.networks, [network]: { mana: 1 } } } })
+      await waitFor(() => expect(queryByText(/Bitpont$/)).not.toBeInTheDocument())
+    })
+
+    it('does not send a testnet buyer to a mainnet form', async () => {
+      const chainId = ChainId.MATIC_AMOY
+      const { getByTestId, queryByText } = await renderBuyWithCryptoModal({
+        ...modalProps,
+        metadata: { asset: { ...MOCKED_ITEM, chainId } },
+        wallet: { ...modalProps.wallet, chainId, network: Network.MATIC } as Wallet
+      })
+      expect(getByTestId(GET_MANA_BUTTON_TEST_ID)).toBeInTheDocument()
+      expect(queryByText(/Bitpont$/)).not.toBeInTheDocument()
+    })
+
+    it('waits for the balance before showing funding options', async () => {
+      mockUseTokenBalance(true, BigNumber.from(0))
+      try {
+        const { queryByText } = await renderBuyWithCryptoModal(modalProps)
+        expect(queryByText(/Bitpont$/)).not.toBeInTheDocument()
+      } finally {
+        mockUseTokenBalance(false, BigNumber.from(10000000000000))
+      }
+    })
+
+    it.each([{ isLoadingAuthorization: true }, { isBuyingAsset: true }, { useCredits: true }, { isBuyWithCardPage: true }])(
+      'hides external funding with %p',
+      async options => {
+        const { queryByText } = await renderBuyWithCryptoModal({ ...modalProps, ...options })
+        expect(queryByText(/Bitpont$/)).not.toBeInTheDocument()
+      }
+    )
+  })
+
   // The mobile-IAP marker rides on the URL and says nothing about the payment source. Keying the
   // Credits branding off it alone meant a flow that settles in MANA — a LAND or Estate order, an ENS
   // resale, or a checkout opened without the credits selection — showed a Credits-branded figure for
   // a MANA debit.
   describe('and a mobile-IAP checkout will settle in MANA rather than credits', () => {
     it('should not brand the figures as credits', async () => {
-      const { queryAllByAltText } = await renderBuyWithCryptoModal({ ...modalProps, useCredits: false }, ['/?view=mobile-iap'])
+      const { queryAllByAltText, queryByText } = await renderBuyWithCryptoModal({ ...modalProps, useCredits: false }, ['/?view=mobile-iap'])
 
       expect(queryAllByAltText('Credits')).toHaveLength(0)
+      expect(queryByText(/Bitpont$/)).not.toBeInTheDocument()
     })
 
     it('should brand them as credits once credits are the payment source', async () => {
@@ -707,7 +773,7 @@ describe('BuyWithCryptoModal', () => {
           })
 
           it('should render the get mana and buy with card buttons', async () => {
-            const { getByTestId, findByTestId, findByText } = await renderBuyWithCryptoModal(modalProps)
+            const { getByTestId, findByTestId, findByText, queryByText } = await renderBuyWithCryptoModal(modalProps)
 
             const tokenSelector = getByTestId(TOKEN_SELECTOR_DATA_TEST_ID)
             fireEvent.click(tokenSelector)
@@ -717,6 +783,7 @@ describe('BuyWithCryptoModal', () => {
 
             expect(await findByTestId(GET_MANA_BUTTON_TEST_ID)).toBeInTheDocument()
             expect(await findByTestId(BUY_WITH_CARD_TEST_ID)).toBeInTheDocument()
+            expect(queryByText(/Bitpont$/)).not.toBeInTheDocument()
           })
         })
       })

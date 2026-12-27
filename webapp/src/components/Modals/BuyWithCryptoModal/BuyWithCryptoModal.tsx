@@ -43,6 +43,22 @@ export type ProviderToken = Token
 
 const squidURL = config.get('SQUID_API_URL')
 
+// Keep checkout and wallet data out of the external funding links.
+const manaFunding = {
+  [ChainId.ETHEREUM_MAINNET]: {
+    network: 'Ethereum',
+    token: 'ETH',
+    swap: 'https://www.bitpont.com/swap/ethereum/eth/mana/',
+    bridge: 'https://www.bitpont.com/bridge/solana/usdc/ethereum/mana/'
+  },
+  [ChainId.MATIC_MAINNET]: {
+    network: 'Polygon',
+    token: 'POL',
+    swap: 'https://www.bitpont.com/swap/polygon/pol/mana/',
+    bridge: 'https://www.bitpont.com/bridge/solana/usdc/polygon/mana/'
+  }
+}
+
 export const CROSS_CHAIN_POLLING_TEST_ID = 'cross-chain-polling'
 export const CORAL_SCAN_LINK_TEST_ID = 'coral-scan-link'
 export const CROSS_CHAIN_FAILED_TEST_ID = 'cross-chain-failed'
@@ -158,6 +174,24 @@ export const BuyWithCryptoModal = (props: Props) => {
   }, [])
 
   const { isFetchingBalance, tokenBalance: selectedTokenBalance } = useTokenBalance(selectedToken, selectedChain, wallet?.address)
+
+  const funding =
+    (selectedChain === ChainId.ETHEREUM_MAINNET || selectedChain === ChainId.MATIC_MAINNET) &&
+    selectedChain === asset.chainId &&
+    selectedToken?.address.toLowerCase() === manaAddressOnAssetChain.toLowerCase() &&
+    insufficientToken === selectedToken &&
+    wallet &&
+    canBuyAsset === false &&
+    !isFetchingBalance &&
+    !isFetchingRoute &&
+    !isBuyingAsset &&
+    !isLoadingAuthorization &&
+    !isSwitchingNetwork &&
+    !isIAP &&
+    !isBuyWithCardPage &&
+    !useCredits
+      ? manaFunding[selectedChain]
+      : undefined
 
   // if the tx should be done through the provider
   const shouldUseCrossChainProvider = useShouldUseCrossChainProvider(selectedToken, asset.network)
@@ -964,6 +998,18 @@ export const BuyWithCryptoModal = (props: Props) => {
                   })}
                 </span>
               ) : null}
+              {funding && (
+                <details className={styles.manaFunding} key={selectedChain}>
+                  <summary>{t('buy_with_crypto_modal.funding.title', { network: funding.network })}</summary>
+                  <p>{t('buy_with_crypto_modal.funding.notice')}</p>
+                  <a href={funding.swap} target="_blank" rel="noopener noreferrer">
+                    {t('buy_with_crypto_modal.funding.swap', { token: funding.token })}
+                  </a>
+                  <a href={funding.bridge} target="_blank" rel="noopener noreferrer">
+                    {t('buy_with_crypto_modal.funding.bridge', { network: funding.network })}
+                  </a>
+                </details>
+              )}
               {routeFailed && selectedToken ? (
                 <span className={styles.warning}>
                   {' '}

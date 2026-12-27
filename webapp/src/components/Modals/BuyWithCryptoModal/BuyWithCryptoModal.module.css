@@ -281,6 +281,26 @@
   margin-top: 2px;
 }
 
+.manaFunding {
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.manaFunding summary {
+  cursor: pointer;
+}
+
+.manaFunding p {
+  margin: 8px 0;
+}
+
+.manaFunding a {
+  display: block;
+  padding: 4px 0;
+  text-decoration: underline;
+}
+
 .buyWithCryptoModal .warning {
   font-size: 12px;
   font-weight: 400;
