@@ -12,7 +12,9 @@ const gradientColors = [
 const fontFile = new FontFace('Inter', 'url(https://fonts.gstatic.com/s/inter/v13/UcC73FwrK3iLTeHuS_fvQtMwCp50KnMa1ZL7W0Q5nw.woff2)')
 
 document.fonts.add(fontFile)
-const promiseOfLoadedFont = fontFile.load()
+// The font starts loading on every page, so its failure is handled here: only pages drawing a NAME await it.
+// It never rejects, as the text can be drawn with the fallback font.
+const promiseOfLoadedFont = fontFile.load().catch(error => console.warn('Error loading the font of the NAME images', error))
 
 function getGradientColors(nameLength: number) {
   // Find the gradient that matches the length of the name
@@ -76,28 +78,24 @@ export async function drawImage(canvas: HTMLCanvasElement, name: string, width: 
   ctx.fillRect(0, 0, width, height)
 
   if (!onlyLogo) {
-    try {
-      await promiseOfLoadedFont
-      ctx.font = '600 24px Inter' // This sets the font weight to 600 and the font size to 40px
-      ctx.fillStyle = '#FCFCFC'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
+    await promiseOfLoadedFont
+    ctx.font = '600 24px Inter, sans-serif' // This sets the font weight to 600 and the font size to 40px
+    ctx.fillStyle = '#FCFCFC'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
 
-      // Calculate the vertical center for the name
-      nameYPosition = height / 2 + 10 // Adjust as needed
-      ctx.fillText(name, width / 2, nameYPosition)
+    // Calculate the vertical center for the name
+    nameYPosition = height / 2 + 10 // Adjust as needed
+    ctx.fillText(name, width / 2, nameYPosition)
 
-      ctx.font = '700 16px Inter' // This sets the font weight to700 and the font size to 18px
-      ctx.fillStyle = '#FCFCFCCC'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      const dclEthYPosition = nameYPosition + 30 // Position "DCL.ETH" below the name
-      ctx.globalAlpha = 0.7
-      ctx.fillText('DCL.ETH', width / 2, dclEthYPosition)
-      ctx.globalAlpha = 1
-    } catch (e) {
-      console.error('Error loading fonts', e)
-    }
+    ctx.font = '700 16px Inter, sans-serif' // This sets the font weight to700 and the font size to 18px
+    ctx.fillStyle = '#FCFCFCCC'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const dclEthYPosition = nameYPosition + 30 // Position "DCL.ETH" below the name
+    ctx.globalAlpha = 0.7
+    ctx.fillText('DCL.ETH', width / 2, dclEthYPosition)
+    ctx.globalAlpha = 1
   }
 
   // Load and draw the logo
