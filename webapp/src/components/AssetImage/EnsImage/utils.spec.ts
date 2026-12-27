@@ -5,6 +5,7 @@ describe('when drawing the image of a NAME', () => {
   let load: jest.Mock
   let context: Record<string, unknown> & { fillText: jest.Mock; drawImage: jest.Mock }
   let canvas: HTMLCanvasElement
+  let drawnTexts: { text: string; font: unknown }[]
   let drawImage: typeof import('./utils').drawImage
 
   // The font starts loading when the module is imported, so each test imports it again
@@ -25,6 +26,7 @@ describe('when drawing the image of a NAME', () => {
       }
     } as unknown as typeof Image
     canvas = document.createElement('canvas')
+    drawnTexts = []
     context = {
       canvas,
       fillRect: jest.fn(),
@@ -35,10 +37,10 @@ describe('when drawing the image of a NAME', () => {
       closePath: jest.fn(),
       clip: jest.fn(),
       createLinearGradient: jest.fn(() => ({ addColorStop: jest.fn() })),
-      fillText: jest.fn(),
+      fillText: jest.fn((text: string) => drawnTexts.push({ text, font: context.font })),
       drawImage: jest.fn()
     }
-    jest.spyOn(canvas, 'getContext').mockReturnValue(context as unknown as null)
+    jest.spyOn(canvas, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
 
@@ -64,22 +66,31 @@ describe('when drawing the image of a NAME', () => {
 
     it('should draw the name and the logo with a fallback font', async () => {
       await drawImage(canvas, 'aName', 100, 100)
-      expect(context.fillText).toHaveBeenCalledWith('aName', expect.any(Number), expect.any(Number))
-      expect(context.fillText).toHaveBeenCalledWith('DCL.ETH', expect.any(Number), expect.any(Number))
-      expect(context.font).toMatch(/sans-serif$/)
+      expect(drawnTexts).toEqual([
+        { text: 'aName', font: expect.stringMatching(/sans-serif$/) },
+        { text: 'DCL.ETH', font: expect.stringMatching(/sans-serif$/) }
+      ])
       expect(context.drawImage).toHaveBeenCalled()
     })
   })
 
-  describe('and the font loads', () => {
+  describe('and the font takes a while to load', () => {
+    let finishLoading: () => void
+
     beforeEach(() => {
-      load.mockResolvedValueOnce(undefined)
+      load.mockReturnValueOnce(new Promise<void>(resolve => (finishLoading = resolve)))
       importModule()
     })
 
-    it('should draw the name', async () => {
-      await drawImage(canvas, 'aName', 100, 100)
-      expect(context.fillText).toHaveBeenCalledWith('aName', expect.any(Number), expect.any(Number))
+    it('should draw the name with it only once it has loaded', async () => {
+      const drawing = drawImage(canvas, 'aName', 100, 100)
+      await new Promise(resolve => setTimeout(resolve))
+      expect(drawnTexts).toEqual([])
+
+      finishLoading()
+      await drawing
+
+      expect(drawnTexts[0]).toEqual({ text: 'aName', font: expect.stringContaining('Inter') })
       expect(console.warn).not.toHaveBeenCalled()
     })
   })
