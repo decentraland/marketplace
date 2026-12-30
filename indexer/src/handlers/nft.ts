@@ -52,10 +52,7 @@ export function handleTransfer(event: Transfer): void {
   nft.contractAddress = event.address
   nft.category = category
   nft.updatedAt = event.block.timestamp
-  nft.soldAt = null
   nft.transferredAt = event.block.timestamp
-  nft.sales = 0
-  nft.volume = BigInt.fromI32(0)
 
   if (contractAddress != addresses.LANDRegistry) {
     // The LANDRegistry contract does not have a tokenURI method
@@ -64,6 +61,13 @@ export function handleTransfer(event: Transfer): void {
 
   if (isMint(event)) {
     nft.createdAt = event.block.timestamp
+
+    // Sale metrics start empty on mint only. A plain transfer must keep the
+    // values accumulated by sales (see modules/analytics), since saving this
+    // partial entity overwrites every field set on it.
+    nft.soldAt = null
+    nft.sales = 0
+    nft.volume = BigInt.fromI32(0)
 
     // We're defaulting "Estate size" to one to allow the frontend to search for `searchEstateSize_gt: 0`,
     // necessary because thegraph doesn't support complex queries and we can't do `OR` operations

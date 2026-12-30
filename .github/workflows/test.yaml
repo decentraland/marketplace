@@ -27,3 +27,14 @@ jobs:
           base-path: ./webapp
           path-to-lcov: ./webapp/coverage/lcov.info
           fail-on-error: false
+
+  indexer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # @v4.3.0
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@v4.0.1
+        with:
+          node-version: 24
+      - name: Test indexer handlers
+        run: node --experimental-vm-modules --test indexer/tests/nft.test.cjs
