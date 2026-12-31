@@ -532,7 +532,8 @@ describe('BuyWithCryptoModal', () => {
       const links = getAllByRole('link', { name: /^(Swap|Bridge)/ })
       expect(links.map(link => link.getAttribute('href'))).toEqual([
         `https://www.bitpont.com/swap/${chain}/${token}/mana/`,
-        `https://www.bitpont.com/bridge/solana/usdc/${chain}/mana/`
+        `https://www.bitpont.com/bridge/solana/usdc/${chain}/mana/`,
+        `https://www.bitpont.com/bridge/evm-56/usdc/${chain}/mana/`
       ])
       links.forEach(link => {
         expect(link).toHaveAttribute('target', '_blank')

@@ -49,13 +49,15 @@ const manaFunding = {
     network: 'Ethereum',
     token: 'ETH',
     swap: 'https://www.bitpont.com/swap/ethereum/eth/mana/',
-    bridge: 'https://www.bitpont.com/bridge/solana/usdc/ethereum/mana/'
+    bridge: 'https://www.bitpont.com/bridge/solana/usdc/ethereum/mana/',
+    bnbBridge: 'https://www.bitpont.com/bridge/evm-56/usdc/ethereum/mana/'
   },
   [ChainId.MATIC_MAINNET]: {
     network: 'Polygon',
     token: 'POL',
     swap: 'https://www.bitpont.com/swap/polygon/pol/mana/',
-    bridge: 'https://www.bitpont.com/bridge/solana/usdc/polygon/mana/'
+    bridge: 'https://www.bitpont.com/bridge/solana/usdc/polygon/mana/',
+    bnbBridge: 'https://www.bitpont.com/bridge/evm-56/usdc/polygon/mana/'
   }
 }
 
@@ -1007,6 +1009,9 @@ export const BuyWithCryptoModal = (props: Props) => {
                   </a>
                   <a href={funding.bridge} target="_blank" rel="noopener noreferrer">
                     {t('buy_with_crypto_modal.funding.bridge', { network: funding.network })}
+                  </a>
+                  <a href={funding.bnbBridge} target="_blank" rel="noopener noreferrer">
+                    {t('buy_with_crypto_modal.funding.bnbBridge', { network: funding.network })}
                   </a>
                 </details>
               )}

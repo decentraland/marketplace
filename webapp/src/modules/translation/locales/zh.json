@@ -871,7 +871,8 @@
       "title": "通过 Bitpont 在 {network} 上获取 MANA",
       "notice": "Bitpont 将在新标签页中打开，可能会收取费用。请核对收款钱包和网络，然后返回此处完成购买。",
       "swap": "将 {token} 兑换为 MANA",
-      "bridge": "将 Solana 上的 USDC 跨链兑换为 {network} 上的 MANA"
+      "bridge": "将 Solana 上的 USDC 跨链兑换为 {network} 上的 MANA",
+      "bnbBridge": "将 BNB Smart Chain 上的 Binance-Peg USDC 跨链兑换为 {network} 上的 MANA"
     },
     "title": "确认您的购买",
     "pay_with": "使用。。。支付",
