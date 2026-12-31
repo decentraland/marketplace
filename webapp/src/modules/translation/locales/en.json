@@ -881,6 +881,13 @@
     "explanation": "Card payments are processed by {link_to_transak} and are available for the {regions}. Both credit and debit cards are supported."
   },
   "buy_with_crypto_modal": {
+    "funding": {
+      "title": "Get MANA on {network} via Bitpont",
+      "notice": "Bitpont opens in a new tab and may charge fees. Check the receiving wallet and network, then return here to complete your purchase.",
+      "swap": "Swap {token} for MANA",
+      "bridge": "Bridge USDC from Solana to MANA on {network}",
+      "bnbBridge": "Bridge Binance-Peg USDC from BNB Smart Chain to MANA on {network}"
+    },
     "title": "Confirm Your Purchase",
     "pay_with": "Pay with",
     "balance": "Balance",

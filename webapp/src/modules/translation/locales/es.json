@@ -865,6 +865,13 @@
     "explanation": "{link_to_transak} procesa los pagos con tarjeta y están disponibles para las {regions}. Se admiten tanto tarjetas de crédito como de débito."
   },
   "buy_with_crypto_modal": {
+    "funding": {
+      "title": "Obtener MANA en {network} con Bitpont",
+      "notice": "Bitpont se abre en otra pestaña y puede cobrar comisiones. Comprueba la billetera de destino y la red, y vuelve aquí para completar la compra.",
+      "swap": "Cambiar {token} por MANA",
+      "bridge": "Transferir USDC desde Solana y recibir MANA en {network}",
+      "bnbBridge": "Transferir Binance-Peg USDC desde BNB Smart Chain y recibir MANA en {network}"
+    },
     "title": "Confirma tu compra",
     "pay_with": "Pagar con",
     "balance": "Balance",
